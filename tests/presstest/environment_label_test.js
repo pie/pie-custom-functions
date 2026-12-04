@@ -23,7 +23,7 @@ const NOT_ALLOWED = 'Sorry, you are not allowed';
 // The design's "Detected because" lines (States). Which one the local site shows depends on its
 // pcf_siteurl and WP_ENVIRONMENT_TYPE; tests/functional/06-staging-detection/environment-label.md
 // checks the exact one.
-const DETECTED_BECAUSE = /Detected because (the site URL differs from the live URL, https?:\/\/\S+|WP_ENVIRONMENT_TYPE is set to (local|development)|the site address ends in \.local or is localhost)/;
+const DETECTED_BECAUSE = /Detected because (the site URL differs from the live URL, https?:\/\/\S+|WP_ENVIRONMENT_TYPE is set to (local|development)|the site address ends in \.(local|test) or is localhost|its address \(localhost\) is a local development address)/;
 
 // The label is the admin bar node directly after core's site-name node (DESIGN.md, Layout).
 const environmentNode = ( page ) => page.locator( '#wp-admin-bar-site-name + li' );
