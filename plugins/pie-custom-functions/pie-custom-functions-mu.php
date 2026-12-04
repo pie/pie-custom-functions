@@ -254,26 +254,25 @@ function set_duplicate_site_url_lock(): void
 }
 
 /**
- * Generate a protected site URL key for staging detection
- * 
+ * Generate a protected site URL key for staging detection.
+ *
  * Creates a URL with an embedded constant that won't be affected by
  * search and replace operations during staging site deployment.
- * 
+ *
  * @since 1.0.0
- * @return string The protected site URL with embedded constant
+ * @return string The protected site URL with embedded constant.
  */
-function get_duplicate_site_lock_key(): string
-{
-    // Grabs site url from current site
-    $site_url = get_site_url();
+function get_duplicate_site_lock_key(): string {
+	// Grabs site url from current site.
+	$site_url = get_site_url();
 
-    // Inserts constant into url to ensure no search and replace done to staging will affect it
-    return substr_replace(
-        $site_url,
-        '_[pcf_site_url]_',
-        intval( strlen( $site_url ) / 2 ),
-        0
-    );
+	// Inserts constant into url to ensure no search and replace done to staging will affect it.
+	return substr_replace(
+		$site_url,
+		'_[pcf_site_url]_',
+		intval( strlen( $site_url ) / 2 ),
+		0
+	);
 }
 
 /**
