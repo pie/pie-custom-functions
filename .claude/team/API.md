@@ -32,7 +32,7 @@ classes: everything is a namespaced function. Paths are relative to `plugins/pie
 | `get_environment_once_live(): array` | `environment` (filtered), `reason` and `detail` the site would have once its URL is saved as the live URL, as `filter_resolved_environment()` gives them. The confirmation screen uses it to say whether the site will still be staging or local |
 | `filter_environment( array $resolved ): string` | Applies `pie_hosting_companion_environment` to a resolved array, falling back to the detected value (and logging) on an unknown one. Used by `get_environment()` and `filter_resolved_environment()` |
 | `filter_resolved_environment( array $resolved ): array` | The resolved array with the environment filtered; `reason` and `detail` `''` when the filter changed it, so no "because" phrase is shown. Used by `get_environment_reason()` and `get_environment_once_live()` |
-| `get_explicit_environment_type(): ?string` | `WP_ENVIRONMENT_TYPE` when set as a constant or environment variable, else `null` |
+| `get_explicit_environment_type(): ?string` | `WP_ENVIRONMENT_TYPE` when set as a constant or environment variable, else `null`. The environment variable counts only when `getenv()` exists, as in core |
 | `can_confirm_live(): bool` | `is_pie_admin()` and `manage_options`: who may confirm the live site (S102) |
 | `get_environment_reason_text( array $reason ): string` | The "Detected because …" phrase, plain text |
 

@@ -63,13 +63,20 @@ function get_live_site_url(): string {
 /**
  * Which local-type marker the URL's host matches: it ends in .local or .test, or is localhost.
  *
+ * The host is lowercased first, so DEV.EXAMPLE.LOCAL and LOCALHOST match.
+ *
  * @param string $site_url An absolute URL.
- * @return string '.local', '.test', 'localhost', or '' when the host isn't local-type.
+ * @return string '.local', '.test', 'localhost', or '' when the host isn't local-type or the URL
+ *                has no host.
  */
 function get_local_host_marker( string $site_url ): string {
 	// parse_url() rather than wp_parse_url(), which only adds PHP < 5.4.7 support: this file's
 	// pure functions call no WordPress function, so they can be tested without WordPress.
-	$host = parse_url( $site_url, PHP_URL_HOST ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
+	$host = strtolower( (string) parse_url( $site_url, PHP_URL_HOST ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
+
+	if ( '' === $host ) {
+		return '';
+	}
 
 	foreach ( LOCAL_HOST_SUFFIXES as $suffix ) {
 		if ( str_ends_with( $host, $suffix ) ) {
@@ -141,10 +148,15 @@ function resolve_environment( string $site_url, string $live_url, ?string $env_t
  * Core's wp_get_environment_type() returns 'production' when nothing is set, which would hide
  * the difference between "not set" and "set to production".
  *
+ * getenv() is checked with function_exists() first, as core does, because a host can disable it;
+ * without it, only the constant counts.
+ *
  * @return string|null The type as core reads it, or null when it isn't set.
  */
 function get_explicit_environment_type(): ?string {
-	if ( ! defined( 'WP_ENVIRONMENT_TYPE' ) && false === getenv( 'WP_ENVIRONMENT_TYPE' ) ) {
+	$env_variable_set = function_exists( 'getenv' ) && false !== getenv( 'WP_ENVIRONMENT_TYPE' );
+
+	if ( ! defined( 'WP_ENVIRONMENT_TYPE' ) && ! $env_variable_set ) {
 		return null;
 	}
 

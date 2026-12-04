@@ -40,13 +40,13 @@ Constants:
 Filters the plugin offers:
 
 - `pie_hosting_companion_is_pie_admin` (MU:137)
-- `pie_hosting_companion_environment` (env:243, in `filter_environment()`): the environment, given
+- `pie_hosting_companion_environment` (env:255, in `filter_environment()`): the environment, given
   the detected one and the resolved array. A value other than `production`, `staging` or `local`
   is logged (`[PIE Environment]`) and the detected one is used. It also runs on the confirmation
   screen, on the environment the site would be detected as once its URL is the live URL
   (`get_environment_once_live()`). When it changes the environment, the reason and detail given
   out are `''`, so no "because" phrase is shown (`filter_resolved_environment()`).
-- `pie_hosting_companion_environment_protections` (env:298): the lines under "Made safe on this
+- `pie_hosting_companion_environment_protections` (env:310): the lines under "Made safe on this
   site:", an array of strings, empty in Unit A. Units B to E each add theirs.
 - `pie_update_watchdog_alert_email` (wd:165)
 - `PIE\Redirections\filters\redirect_rules` (redir:82)
@@ -208,19 +208,23 @@ Traps:
 
 Environment detection (`Pie\Environment`, env and env-label), which units B to E build on:
 
-- `resolve_environment()` (env:104) is pure. The first check that matches decides, and `reason`
+- `resolve_environment()` (env:111) is pure. The first check that matches decides, and `reason`
   names it: **url**, the live URL is set and differs from `siteurl` (the same strict comparison as
   `is_staging_site()`), giving `local` on a local-type host, else `staging`; **env_type**,
   `WP_ENVIRONMENT_TYPE` set explicitly to `staging` (`staging`) or `development` / `local`
-  (`local`); **host**, `localhost` or a host ending in `.local` or `.test` (`local`). Otherwise
+  (`local`); **host**, `localhost` or a host ending in `.local` or `.test`, compared lowercased,
+  so `LOCALHOST` and `DEV.EXAMPLE.LOCAL` count (`local`; `get_local_host_marker()`, env:72, which
+  returns `''` for a URL with no host). Otherwise
   `production`, with `reason` and `detail` `''`. So a clone wins over an explicit
   `WP_ENVIRONMENT_TYPE=production`.
-- `get_environment()` resolves once per request (static cache, env:159), on first call, never at
+- `get_environment()` resolves once per request (static cache, env:171), on first call, never at
   include (S103), then applies `pie_hosting_companion_environment`. `get_environment_reason()`
   is the detected reason, or `''` (reason and detail) when the filter changes the environment, so
   no "because" phrase contradicts it (`filter_resolved_environment()`, BQ3 e).
-- `get_explicit_environment_type()` (env:146) is `null` unless the constant or the environment
-  variable is set; `wp_get_environment_type()` alone can't tell "unset" from "production".
+- `get_explicit_environment_type()` (env:156) is `null` unless the constant or the environment
+  variable is set; `wp_get_environment_type()` alone can't tell "unset" from "production". As in
+  core, the environment variable counts only when `getenv()` exists (a host can disable it);
+  without it, only the constant counts.
 - **Re-baseline.** A PIE admin with `manage_options` confirms on the screen
   `admin.php?page=pie-environment-confirm-live`; `handle_confirm_live()` checks the user, then
   the nonce (a bad or missing one gets the same "not allowed"), then that the site isn't
