@@ -45,6 +45,8 @@ include_once plugin_dir_path( __FILE__ ) . 'pie/branda-config.php';
 include_once plugin_dir_path( __FILE__ ) . 'pie/security-headers.php';
 include_once plugin_dir_path( __FILE__ ) . 'pie/update-watchdog.php';
 include_once plugin_dir_path( __FILE__ ) . 'pie/pie-admin-access.php';
+include_once plugin_dir_path( __FILE__ ) . 'pie/environment.php';
+include_once plugin_dir_path( __FILE__ ) . 'pie/environment-label.php';
 
 pie_hide_plugin( 'pie-custom-functions/pie-custom-functions.php' );
 
@@ -254,17 +256,30 @@ function set_duplicate_site_url_lock(): void
 }
 
 /**
+ * Re-baseline the live site URL: save this site's URL as the live URL.
+ *
+ * Takes the URL from the siteurl option, the value staging detection compares with, not from
+ * get_site_url(), which takes the current request's scheme.
+ *
+ * @return void
+ */
+function reset_duplicate_site_url_lock(): void {
+	update_option( 'pcf_siteurl', get_duplicate_site_lock_key( get_option( 'siteurl' ) ) );
+}
+
+/**
  * Generate a protected site URL key for staging detection.
  *
  * Creates a URL with an embedded constant that won't be affected by
  * search and replace operations during staging site deployment.
  *
  * @since 1.0.0
+ * @param string $url Optional. The URL to protect. Default '' (the current site's URL, from get_site_url()).
  * @return string The protected site URL with embedded constant.
  */
-function get_duplicate_site_lock_key(): string {
-	// Grabs site url from current site.
-	$site_url = get_site_url();
+function get_duplicate_site_lock_key( string $url = '' ): string {
+	// Grabs site url from current site when none is passed.
+	$site_url = '' === $url ? get_site_url() : $url;
 
 	// Inserts constant into url to ensure no search and replace done to staging will affect it.
 	return substr_replace(
