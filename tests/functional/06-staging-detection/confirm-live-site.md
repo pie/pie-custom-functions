@@ -3,18 +3,19 @@
 - Area: 06 Staging detection
 - Asana: https://app.asana.com/1/100438094841948/project/1210681019800745/task/1221015296311666
 - Automate as: none
-- Last run: 2026-11-30, C (11) and F re-run after fix round 3: passed as the PIE user (see the PR)
+- Last run: 2026-12-11, A to G passed on the earlier copy; the "still non-production" copy in B, D and D2 changed after that run and has not been re-run (see the PR)
 
-A PIE admin confirms a wrongly detected site is live, which re-baselines `pcf_siteurl`; nobody
-else can. The plain administrator's refusals are also covered by
+A PIE admin confirms a wrongly detected site is live, which re-baselines `pcf_siteurl` and marks
+it confirmed (`pcf_siteurl_confirmed`); nobody else can. A live site whose lock was saved by an
+older version (no `pcf_siteurl_confirmed`) can be confirmed too, by the screen's URL (G). The plain administrator's refusals are also covered by
 `tests/presstest/environment_label_test.js`; this script adds what PressTest can't: a PIE admin
 and an override user, the nonce, `pcf_siteurl`, and production.
 
 ## Precondition
 
 Do the Precondition of `environment-label.md` in this folder (code under test, safety plugins,
-ORIGINAL_LOCK, SITE_URL, ENV_TYPE, the PIE, override and plain users, the harness). Log in as the
-PIE user, browser at 1280px.
+ORIGINAL_LOCK, ORIGINAL_CONFIRMED, SITE_URL, ENV_TYPE, the PIE, override and plain users, the
+harness). Log in as the PIE user, browser at 1280px.
 
 ## Steps
 
@@ -45,7 +46,7 @@ PIE user, browser at 1280px.
 11. Read the screen. Click Cancel.
 12. Click "This is the live site…" again, then "Yes, this is the live site".
 13. Reload the dashboard. Open the home page.
-14. `wp option get pcf_siteurl`, and
+14. `wp option get pcf_siteurl`, `wp option get pcf_siteurl_confirmed`, and
     `wp eval 'echo \Pie\CustomFunctionsMUPlugin\get_duplicate_site_lock_key();'`.
 15. Sequence, the site moves again: `wp option update pcf_siteurl 'https://exam_[pcf_site_url]_ple.com'`,
     reload the dashboard.
@@ -63,14 +64,18 @@ PIE user, browser at 1280px.
 ### D2. The URL decided, and the site stays non-production anyway
 
 A site whose URL changed that is also local by `WP_ENVIRONMENT_TYPE` or its `.local` host. After
-confirming it is still local, so the screen must not say the protections "will stop straight away":
-its list heading is "These protections stay on:" (BRIEF.md, Amendments, 2026-11-30: the note shows,
-and the heading changes, whenever the site will still be non-production after confirming,
-whatever the reason). The local site is this case with the harness off.
+confirming it is still local, so the screen must not say the protections "will stop straight away".
+With protections its list heading is "These protections stay on:" (BRIEF.md, Amendments, 2026-11-30:
+the note shows, and the heading changes, whenever the site will still be non-production after
+confirming, whatever the reason). Unit A has no protections, so here the screen shows no list
+heading at all: it says "No protections are on." in the one paragraph (Ada, 2026-12-11, copy fix).
+The local site is this case with the harness off.
 
 19a. `wp option delete pie_test_environment_harness`, then
-     `wp option update pcf_siteurl 'https://exam_[pcf_site_url]_ple.com'` (the URL differs, so the
-     URL decides; the site is also local by ENV_TYPE or its .local host).
+     `wp option update pcf_siteurl 'https://exam_[pcf_site_url]_ple.com'` and
+     `wp option update pcf_siteurl_confirmed 1` (a confirmed lock that differs, so the URL
+     decides; the site is also local by ENV_TYPE or its .local host). Without
+     `pcf_siteurl_confirmed` the URL wouldn't decide (BRIEF.md, Amendments, 2026-12-11).
 19b. Switch To the override user. Hover over the label, then click "This is the live site…". Read
      the screen.
 19c. Click "Yes, this is the live site". Reload the dashboard.
@@ -80,7 +85,9 @@ whatever the reason). The local site is this case with the harness off.
 
 ### E. Production: nothing to confirm
 
-20. `wp option update pie_test_environment_harness production`. As the PIE user open CONFIRM_URL.
+20. `wp option update pie_test_environment_harness production` and
+    `wp option update pcf_siteurl_confirmed 1` (a confirmed production site). As the PIE user open
+    CONFIRM_URL.
 21. `wp option update pie_test_environment_harness url-only` and
     `wp option update pcf_siteurl 'https://exam_[pcf_site_url]_ple.com'`. As the PIE user open
     CONFIRM_URL (the form shows). Leave it open, and in the shell:
@@ -121,11 +128,34 @@ echo '4 saved: ', get_option( 'pcf_siteurl' ), "\n";
 echo '5 after, staging: ', var_export( call_user_func( $fn . 'is_staging_site' ), true ), "\n";
 ```
 
+### G. An unconfirmed live site (Amendment 2026-12-11, confirmed-lock rule)
+
+A live site whose lock was saved by an older version of Hosting Companion: `pcf_siteurl` holds
+another URL and there is no `pcf_siteurl_confirmed`. The URL doesn't decide, so it is production
+and shows no label, but a PIE admin can still confirm it by the screen's URL. The harness's
+`production` mode stands in for a live site on a normal host (the local site's host is `.local`).
+
+25a. `wp option update pie_test_environment_harness production`,
+     `wp option update pcf_siteurl 'https://exam_[pcf_site_url]_ple.com'`, then
+     `wp option delete pcf_siteurl_confirmed`.
+25b. As the PIE user, open the dashboard.
+25c. Switch To the plain administrator (PLAIN_ID). Open CONFIRM_URL
+     (`/wp-admin/admin.php?page=pie-environment-confirm-live`). Switch back.
+     `wp option get pcf_siteurl` and `wp option get pcf_siteurl_confirmed`.
+25d. Switch To the override user (OVERRIDE_ID). Open CONFIRM_URL. Read the screen. Click Cancel.
+     Switch back.
+25e. As the PIE user, open CONFIRM_URL. Read the screen. Click "Yes, this is the live site".
+25f. `wp option get pcf_siteurl`, `wp option get pcf_siteurl_confirmed`, and
+     `wp eval 'echo \Pie\CustomFunctionsMUPlugin\get_duplicate_site_lock_key();'`.
+25g. As the PIE user, open CONFIRM_URL again (now a confirmed production site).
+
 ### Clean up
 
 26. `rm wp-content/mu-plugins/zz-pie-test-environment-harness.php`
 27. `wp option delete pie_test_environment_harness pie_test_environment_protection`
 28. `wp option update pcf_siteurl 'ORIGINAL_LOCK'`
+28a. `pcf_siteurl_confirmed` back as found: `wp option update pcf_siteurl_confirmed 1` if
+     ORIGINAL_CONFIRMED was `1`, else `wp option delete pcf_siteurl_confirmed`.
 29. `wp user delete OVERRIDE_ID PLAIN_ID --reassign=<PIE user ID>`
 
 ## Expected
@@ -146,22 +176,27 @@ From BRIEF.md (Decisions: "Re-baseline", "Confirmation screen"; Definition of do
     BQ3 e). The "because its URL has changed from the one it first saw" intro is for a site whose
     URL is the decider with no filter in play (see D2).
   - A table: `Saved live URL` | `https://example.com`; `This site's URL` | SITE_URL, in bold.
-  - `If this really is the live site (for example it moved to https or a new domain), confirm
-    below. These protections stay on:` then the protections list (Unit A has none). The heading is
-    `stay on`, not `will stop straight away`, because the screen asks the filter what the site
-    would be once the URL is saved, and the `url-only` harness answers from the *saved*
-    `pcf_siteurl`, which still differs, so it says `staging` (BRIEF.md, Amendments, 2026-11-30: the
-    note and the heading follow whenever the site will still be non-production after confirming).
-  - `Don't do this on a staging or local copy:` in bold, then `it would start sending real emails
+  - One paragraph: `If this really is the live site (for example it moved to https or a new domain),
+    confirm below. No protections are on.` Unit A has no protections, so there is **no** `These
+    protections stay on:` and no `will stop straight away:` sentence, and no list, and no separate
+    `No protections are on.` paragraph (Ada, 2026-12-11, copy fix; the brief gives no copy for this
+    case). With protections (a later unit, or a filter that adds one) the paragraph ends `confirm
+    below. These protections stay on:` then the list: the heading is `stay on`, not `will stop
+    straight away`, because the screen asks the filter what the site would be once the URL is saved,
+    and the `url-only` harness answers from the *saved* `pcf_siteurl`, which still differs, so it
+    says `staging` (BRIEF.md, Amendments, 2026-11-30: the note and the heading follow whenever the
+    site will still be non-production after confirming).
+  - `Don't do this on a staging, development or local copy:` in bold, then `it would start sending real emails
     and taking real payments.`
-  - The extra note: `Confirming saves this site's URL as the live URL, but this site will still
-    be treated as staging.` with "staging" in bold and **no "because" clause**. The detected
+  - The extra note: `Confirming registers this site's URL as the live URL, but the site will
+    still be identified as staging.` with "staging" in bold and **no "because" clause** and no
+    `wp-config.php` hint. The detected
     environment once live is `local` (the `.local` host or `WP_ENVIRONMENT_TYPE`) and the harness
     filter changes it to `staging`; when the filter changes the environment, the reason is `''`,
     so no reason can contradict it (BRIEF.md, BQ3 e). This is a harness artefact, not a real
     staging clone: on a real site whose host isn't local-type the filter isn't involved. The
-    no-note case (the URL was the only reason, so confirming turns protections off, with heading
-    `will stop straight away`) can't be shown by this harness; it is covered by
+    no-note case (the URL was the only reason, so confirming turns protections off; with protections
+    the heading is `will stop straight away`) can't be shown by this harness; it is covered by
     `ResolveEnvironmentTest::confirming_cases` in `tests/unit/environment/`.
   - A primary button `Yes, this is the live site` and a `Cancel` link. Cancel returns to the
     dashboard.
@@ -169,40 +204,69 @@ From BRIEF.md (Decisions: "Re-baseline", "Confirmation screen"; Definition of do
   is now treated as live. <SITE_URL> is saved as the live URL, and the staging protections are
   off.` No label after the site name.
 - **C (13).** Still no label, on the dashboard and on the home page.
-- **C (14).** The two values are identical, and are SITE_URL with `_[pcf_site_url]_` inserted
-  (removing the marker gives SITE_URL).
+- **C (14).** `pcf_siteurl` and the key are identical, and are SITE_URL with `_[pcf_site_url]_`
+  inserted (removing the marker gives SITE_URL). `pcf_siteurl_confirmed` is `1` (BRIEF.md,
+  Amendments, 2026-12-11: the button sets it).
 - **C (15).** The STAGING label is back: detection still works after a re-baseline.
 - **D (17).** The screen opens for the override user; `local` in the opening sentence, followed by
   the reason phrase: `because the site address ends in .local or is localhost` (or `because
-  WP_ENVIRONMENT_TYPE is set to <ENV_TYPE>` when ENV_TYPE is `local` or `development`; the URL
-  table shows SITE_URL in both rows); and the extra note: `Confirming saves this site's URL as
-  the live URL, but this site will still be treated as local, because <the same reason phrase>.`
-  with "local" in bold.
-  The list heading is `These protections stay on:`, not `These protections will stop straight
-  away:` (the site stays local after confirming; BRIEF.md, Amendments, 2026-11-30).
+  WP_ENVIRONMENT_TYPE is set to <ENV_TYPE>` when ENV_TYPE is `local`; the URL
+  table shows SITE_URL in both rows); and the extra note, with "local" in bold (BRIEF.md,
+  Amendments, 2026-12-11, last row). When ENV_TYPE is `local`: `Confirming registers this site's
+  URL as the live URL, but the site will still be identified as local because
+  WP_ENVIRONMENT_TYPE is set to local in wp-config.php. If this is the live site, update
+  WP_ENVIRONMENT_TYPE to production.` Otherwise (the `.local` host): `Confirming registers this
+  site's URL as the live URL, but the site will still be identified as local because the site
+  address ends in .local or is localhost.` (no comma before "because", no `wp-config.php` hint).
+  The screen has no protections in Unit A, so it shows the one paragraph, `If this really is the
+  live site (for example it moved to https or a new domain), confirm below. No protections are
+  on.`, and no list heading. It never says `These protections will stop straight away:` (the site
+  stays local after confirming; BRIEF.md, Amendments, 2026-11-30).
 - **D (18).** The dashboard with a green success notice that follows BRIEF.md BQ3 (c): `<SITE_URL>
-  is saved as the live URL. This site is still treated as local, because <the same reason
-  phrase>.` It does not say "now treated as live" or "the staging protections are off". The LOCAL
+  is registered as the live URL, but the site is currently identified as local because <the same
+  reason, as in D (17)>.` When ENV_TYPE is `local` the reason is `WP_ENVIRONMENT_TYPE is set to
+  local in wp-config.php. If this is the live site, update WP_ENVIRONMENT_TYPE to production.`;
+  otherwise `the site address ends in .local or is localhost.` It does not say "now treated as
+  live" or "the staging protections are off". The LOCAL
   label still shows after the reload.
 - **D (19).** SITE_URL with the marker inserted, as in C (14).
 - **D2 (19b).** The opening sentence gives the URL reason: `Hosting Companion thinks this is a
   local site because its URL has changed from the one it first saw.` (URL table: `Saved live URL`
   `https://example.com`, `This site's URL` SITE_URL in bold). Because the site stays local, the
-  screen shows the extra note: `Confirming saves this site's URL as the live URL, but this site
-  will still be treated as local, because <reason phrase>.`, where the phrase is `WP_ENVIRONMENT_TYPE
-  is set to <ENV_TYPE>` when ENV_TYPE is `local` or `development`, otherwise `the site address
-  ends in .local or is localhost`. The reason is the one that remains after confirming, never the
-  URL. The list heading is `These protections stay on:` (BRIEF.md, Amendments, 2026-11-30: the site
-  stays non-production after confirming), and the screen never says `These protections will stop
-  straight away:` while the note is shown.
-- **D2 (19c).** Dashboard, green success notice: `<SITE_URL> is saved as the live URL. This site
-  is still treated as local, because <the same reason phrase>.` Not "now treated as live". The
+  screen shows the extra note, worded as in D (17): the `WP_ENVIRONMENT_TYPE is set to local in
+  wp-config.php. If this is the live site, update WP_ENVIRONMENT_TYPE to production.` form when
+  ENV_TYPE is `local`, otherwise the `the site address ends in .local or is localhost.` form. The reason is the one that remains after confirming, never the
+  URL. With no protections (Unit A) the paragraph is `If this really is the live site (for example it
+  moved to https or a new domain), confirm below. No protections are on.` and there is no list
+  heading; with protections the heading would be `These protections stay on:` (BRIEF.md,
+  Amendments, 2026-11-30: the site stays non-production after confirming). The screen never says
+  `These protections will stop straight away:` while the note is shown.
+- **D2 (19c).** Dashboard, green success notice, worded as in D (18): `<SITE_URL> is registered as
+  the live URL, but the site is currently identified as local because <the same reason>.` Not
+  "now treated as live". The
   LOCAL label still shows after the reload.
 - **D2 (19d).** SITE_URL with the marker inserted, as in C (14).
 - **D2 (19e).** The same as 19b to 19d for the PIE user.
-- **E (20).** Refused: no form and nothing to confirm.
+- **E (20).** Refused: no form and nothing to confirm (a confirmed production site).
 - **E (21).** Refused; no success notice.
 - **E (22).** `https://exam_[pcf_site_url]_ple.com`, unchanged.
+- **G (25b).** No label after the site name: the site is production (an unconfirmed lock doesn't
+  decide), and nothing new shows in the admin bar (BRIEF.md, Amendments, 2026-12-11, (4): no new
+  admin-bar state).
+- **G (25c).** "Sorry, you are not allowed"; `pcf_siteurl` is `https://exam_[pcf_site_url]_ple.com`,
+  unchanged, and `wp option get pcf_siteurl_confirmed` says the option doesn't exist (S102).
+- **G (25d).** The screen opens for the override user (not refused, not "nothing to confirm"),
+  with a "Yes, this is the live site" button. In place of the "Detected because …" wording it
+  shows exactly: `This site's live address was saved by an older version of Hosting Companion and
+  hasn't been confirmed yet.` No "because its URL has changed" wording. Cancel writes nothing.
+- **G (25e).** The same screen for the PIE user. After "Yes, this is the live site": the
+  dashboard with a green success notice reading exactly `This site is confirmed as the live site.
+  <SITE_URL> is saved as the live URL.` (BRIEF.md, Amendments, 2026-12-11, success notice). It does
+  not say "now treated as live" or "the staging protections are off". No label.
+- **G (25f).** `pcf_siteurl` and the key are identical (SITE_URL with the marker inserted), and
+  `pcf_siteurl_confirmed` is `1`.
+- **G (25g).** Refused: no form and nothing to confirm, as E (20). A confirmed production site is
+  refused; an unconfirmed one is not.
 
 - **F (24).** Exactly these five lines (`_[pcf_site_url]_` is the marker, in the middle of the URL):
   1. `1 before, staging: true`
@@ -220,14 +284,18 @@ The page; the DevTools console and Elements panel; `wp option get pcf_siteurl`; 
 
 ## Regression
 
-`is_staging_site()`, Contact Form 7's spam filter and multisite domain mapping are unchanged
-(BRIEF.md, Decisions; SYSTEM.md, Fragile areas, 4).
+`is_staging_site()`, Contact Form 7's spam filter and multisite domain mapping keep working on a
+clone (BRIEF.md, Decisions; SYSTEM.md, Fragile areas, 4). `is_staging_site()` compares URLs without
+the scheme, the host's case or a trailing slash (Amendment 2026-12-10), and is not gated by
+`pcf_siteurl_confirmed` (Amendment 2026-12-11, (3)): 1 gives the same answer with the option
+present or deleted.
 
 1. `wp option update pcf_siteurl 'https://exam_[pcf_site_url]_ple.com'`, then
    `wp eval 'var_dump( has_filter( "wpcf7_spam", "__return_false" ) );'` prints an `int` (the spam
-   check is off on a clone).
+   check is off on a clone). Run it with `pcf_siteurl_confirmed` set to `1`, then again after
+   `wp option delete pcf_siteurl_confirmed`: an `int` both times.
 2. `wp option update pcf_siteurl 'ORIGINAL_LOCK'`; if ORIGINAL_LOCK without the marker equals
    SITE_URL, the same command prints `bool(false)`.
 3. Multisite domain mapping needs a multisite on a `staging.tempurl.host` host, which the local
-   site isn't: checked by the diff instead (TEST-PLAN, `is_staging_site()` and its callers
-   unchanged).
+   site isn't: checked by the diff instead (TEST-PLAN check 8: `staging_setup()` and
+   `update_domain_mapping()` unchanged).

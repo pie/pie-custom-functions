@@ -58,9 +58,11 @@ Functions\when( 'get_option' )->alias(
 );
 Functions\when( 'add_option' )->alias(
 	static function ( $name, $value ) use ( &$options ) {
-		if ( ! array_key_exists( $name, $options ) ) {
-			$options[ $name ] = $value;
+		// As core's add_option() (wp-includes/option.php): false, and no write, when the option exists.
+		if ( array_key_exists( $name, $options ) ) {
+			return false;
 		}
+		$options[ $name ] = $value;
 		return true;
 	}
 );

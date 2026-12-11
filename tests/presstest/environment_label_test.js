@@ -3,8 +3,12 @@
  * live site (Unit A, Asana task 1221015296311666).
  *
  * The local site's host ends in .local (PROJECT.md, Local copies), so the brief's detection
- * order makes it a local site whatever its pcf_siteurl, as long as WP_ENVIRONMENT_TYPE is unset,
- * local or development: these tests expect LOCAL. The PressTest fixture can't make a PIE admin
+ * order makes it a local site whatever its pcf_siteurl, as long as WP_ENVIRONMENT_TYPE is unset
+ * or local: these tests expect LOCAL. With WP_ENVIRONMENT_TYPE set to development the site is a
+ * DEVELOPMENT site (Amendment 2026-12-10, a fourth environment, not local), so these tests would
+ * fail: PressTest can't change the site's environment type, so the DEVELOPMENT pill (text,
+ * colour, dropdown wording) is checked in tests/functional/06-staging-detection/environment-label.md,
+ * steps 20e and 20f. The PressTest fixture can't make a PIE admin
  * (its users have @presstest.invalid addresses and no user meta), so the PIE-admin flows are in
  * tests/functional/06-staging-detection/. Needs "administrator" allowed in the site's PressTest
  * test data settings.
@@ -23,7 +27,7 @@ const NOT_ALLOWED = 'Sorry, you are not allowed';
 // The design's "Detected because" lines (States). Which one the local site shows depends on its
 // pcf_siteurl and WP_ENVIRONMENT_TYPE; tests/functional/06-staging-detection/environment-label.md
 // checks the exact one.
-const DETECTED_BECAUSE = /Detected because (the site URL differs from the live URL, https?:\/\/\S+|WP_ENVIRONMENT_TYPE is set to (local|development)|the site address ends in \.(local|test) or is localhost|its address \(localhost\) is a local development address)/;
+const DETECTED_BECAUSE = /Detected because (the site URL differs from the live URL, https?:\/\/\S+|WP_ENVIRONMENT_TYPE is set to local|the site address ends in \.(local|test) or is localhost|its address \(localhost\) is a local development address)/;
 
 // The label is the admin bar node directly after core's site-name node (DESIGN.md, Layout).
 const environmentNode = ( page ) => page.locator( '#wp-admin-bar-site-name + li' );

@@ -9,6 +9,7 @@
  *
  * Option pie_test_environment_harness:
  * - "staging": the environment is staging.
+ * - "development": the environment is development.
  * - "production": the environment is production.
  * - "url-only": staging while siteurl differs from pcf_siteurl (marker removed), production
  *   otherwise. That is a site whose host isn't local-type and that has no WP_ENVIRONMENT_TYPE.
@@ -25,7 +26,7 @@ add_filter(
 	'pie_hosting_companion_environment',
 	static function ( $environment ) {
 		$mode = (string) get_option( 'pie_test_environment_harness', '' );
-		if ( 'staging' === $mode || 'production' === $mode ) {
+		if ( 'staging' === $mode || 'development' === $mode || 'production' === $mode ) {
 			return $mode;
 		}
 		if ( 'url-only' === $mode ) {

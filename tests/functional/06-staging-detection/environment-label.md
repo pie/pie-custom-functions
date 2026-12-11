@@ -3,7 +3,7 @@
 - Area: 06 Staging detection
 - Asana: https://app.asana.com/1/100438094841948/project/1210681019800745/task/1221015296311666
 - Automate as: none
-- Last run: 2026-11-30, C 8, 20b re-run after fix round 3: passed as the PIE user (see the PR)
+- Last run: 2026-12-11, A to G and 20e, 20f, 20a to 20d passed on the earlier copy; B (6a), the "still non-production" copy, changed after that run and has not been re-run (see the PR)
 
 The plain-administrator and subscriber views are also covered by
 `tests/presstest/environment_label_test.js`; this script covers what PressTest can't: a PIE admin
@@ -20,9 +20,14 @@ the site's `app/public`. `<checkout>` is the checkout under test.
 2. `wp plugin list --status=active` lists Disable Emails and User Switching.
 3. Write down, to put back at the end:
    - ORIGINAL_LOCK: `wp option get pcf_siteurl`
+   - ORIGINAL_CONFIRMED: `wp option get pcf_siteurl_confirmed` (`1`, or an error saying the
+     option doesn't exist: a lock saved by an older version, unconfirmed)
    - SITE_URL: `wp option get siteurl`
 4. Write down ENV_TYPE: `wp config get WP_ENVIRONMENT_TYPE` (an error saying it isn't defined
    means unset).
+   Steps A to G expect ENV_TYPE unset or `local`. With `development` the pill is DEVELOPMENT, not
+   LOCAL (Amendment 2026-12-10): set it to `local` (or remove it) for A to G, and do 20f for the
+   development case; step 22a puts it back.
 5. Users (S102):
    - PIE user: your own administrator login with an `@pie.co.de` email.
    - Override user: `wp user create pie-test-override pie-test-override@example.invalid
@@ -52,7 +57,9 @@ user, use User Switching's "Switch To" on Users; "Switch back" afterwards.
 
 ### B. The URL decides
 
-5. `wp option update pcf_siteurl 'https://exam_[pcf_site_url]_ple.com'`
+5. `wp option update pcf_siteurl 'https://exam_[pcf_site_url]_ple.com'` and
+   `wp option update pcf_siteurl_confirmed 1` (only a confirmed lock lets the URL decide;
+   BRIEF.md, Amendments, 2026-12-11)
 6. Reload the dashboard and hover over the label.
 6a. Click "This is the live site…" and read the confirmation screen. Don't confirm. Click Cancel.
     (The site is URL-detected and also local, so it stays local after confirming.)
@@ -96,6 +103,15 @@ user, use User Switching's "Switch To" on Users; "Switch back" afterwards.
 20. `wp option delete pie_test_environment_harness` (LOCAL again). Repeat step 19 for the LOCAL
     pill; here the "Detected because" line shows, so also inspect its computed `color` against the
     dropdown text colour in Expected, G.
+20e. The DEVELOPMENT pill: `wp option update pie_test_environment_harness development`, and
+    `wp option update pie_test_environment_protection 'Emails blocked and logged'`. Repeat step 19
+    (inspect the pill, hover, Tab to it, hover the link) at 1280, 768 and 320px, and at 1280px
+    inspect the pill's computed `background-color` and `color`. Then
+    `wp option delete pie_test_environment_harness`.
+20f. The DEVELOPMENT environment from `WP_ENVIRONMENT_TYPE` (the real detection, not the harness):
+    `wp config set WP_ENVIRONMENT_TYPE development` (put back at the end, step 22a), with no
+    harness option set. Reload the dashboard and hover over the label.
+
 20a. Admin colour scheme (the dropdown sits on the user's scheme, which isn't always dark):
     `wp option update pie_test_environment_harness staging`, and
     `wp option update pie_test_environment_protection 'Emails blocked and logged'`. Write down the
@@ -116,7 +132,11 @@ user, use User Switching's "Switch To" on Users; "Switch back" afterwards.
 
 21. `rm wp-content/mu-plugins/zz-pie-test-environment-harness.php`
 22. `wp option delete pie_test_environment_harness pie_test_environment_protection`
-23. `wp option update pcf_siteurl 'ORIGINAL_LOCK'` (the value from precondition 3).
+22a. ENV_TYPE as found (precondition 4): `wp config set WP_ENVIRONMENT_TYPE <ENV_TYPE>`, or
+    `wp config delete WP_ENVIRONMENT_TYPE` if it was not defined.
+23. `wp option update pcf_siteurl 'ORIGINAL_LOCK'` (the value from precondition 3), then
+    `pcf_siteurl_confirmed` as found: `wp option update pcf_siteurl_confirmed 1` if
+    ORIGINAL_CONFIRMED was `1`, else `wp option delete pcf_siteurl_confirmed`.
 23a. `wp user meta update <PIE user ID> admin_color 'ADMIN_COLOR'` (the scheme from step 20a).
 24. `wp user delete OVERRIDE_ID PLAIN_ID --reassign=<PIE user ID>`
 
@@ -125,13 +145,14 @@ user, use User Switching's "Switch To" on Users; "Switch back" afterwards.
 From BRIEF.md (Definition of done, items 2 to 6 and 11) and the step's DESIGN.md (Copy, States,
 Layout per breakpoint); colours from the repo-root DESIGN.md.
 
-- **A (1 to 3).** On the home page and the dashboard, a node directly after the site name holds
-  a pill reading `LOCAL`. Its dropdown shows, in order: `Local site: safe mode is on`; one
+- **A (1 to 3).** With ENV_TYPE unset or `local` (with `development` the pill is DEVELOPMENT:
+  see 20f; Amendment 2026-12-10), on the home page and the dashboard, a node directly after the
+  site name holds a pill reading `LOCAL`. Its dropdown shows, in order: `Local site: safe mode is on`; one
   "Detected because" line, the first of these that applies:
-  - ORIGINAL_LOCK with `_[pcf_site_url]_` removed differs from SITE_URL: `Detected because the
-    site URL differs from the live URL, <that URL>`;
-  - ENV_TYPE is `local` or `development`: `Detected because WP_ENVIRONMENT_TYPE is set to
-    <ENV_TYPE>`;
+  - ORIGINAL_LOCK with `_[pcf_site_url]_` removed differs from SITE_URL **and** ORIGINAL_CONFIRMED
+    is `1`: `Detected because the site URL differs from the live URL, <that URL>` (an unconfirmed
+    lock doesn't decide; Amendment 2026-12-11);
+  - ENV_TYPE is `local`: `Detected because WP_ENVIRONMENT_TYPE is set to local`;
   - otherwise: `Detected because the site address ends in .local or is localhost`.
 
   Then `Nothing has been changed on this site yet.`, and no `Made safe on this site:` line. Then
@@ -142,10 +163,11 @@ Layout per breakpoint); colours from the repo-root DESIGN.md.
   site URL differs from the live URL, https://example.com`.
 - **B (6a).** The confirmation screen (BRIEF.md, Amendments, 2026-11-30): the opening sentence gives
   the URL reason; because the site stays local after confirming, it shows the extra note
-  `Confirming saves this site's URL as the live URL, but this site will still be treated as local,
-  because <reason that remains>.` (`WP_ENVIRONMENT_TYPE is set to <ENV_TYPE>` when ENV_TYPE is
-  `local` or `development`, otherwise `the site address ends in .local or is localhost`; never the
-  URL). The list heading, when the screen lists protections, is `These protections stay on:`, not
+  `Confirming registers this site's URL as the live URL, but the site will still be identified as
+  local because <reason that remains>.` (when ENV_TYPE is `local`: `WP_ENVIRONMENT_TYPE is set to
+  local in wp-config.php. If this is the live site, update WP_ENVIRONMENT_TYPE to production.`;
+  otherwise `the site address ends in .local or is localhost.`; never the URL; BRIEF.md,
+  Amendments, 2026-12-11, last row). The list heading, when the screen lists protections, is `These protections stay on:`, not
   `These protections will stop straight away:`. Cancel returns to the dashboard.
 - **C (8).** On the home page and the dashboard the pill reads `STAGING`, amber, and the heading
   is `Staging site: safe mode is on`, and there is **no "Detected because" line**: the harness
@@ -169,7 +191,8 @@ Layout per breakpoint); colours from the repo-root DESIGN.md.
   - The node's link is the bar's full 32px height; the pill inside it has `min-height` 24px,
     padding 0 10px, radius 3px, text 14px (0.875rem) weight 700, letter-spacing 0.04em,
     uppercase, then a 10px down-caret.
-  - STAGING pill background `#f0c33c`, LOCAL `#72aee6`; pill text `#1d2327` on both.
+  - STAGING pill background `#f0c33c` (`{colors.env-staging}`), DEVELOPMENT `#c5a5f0`
+    (`{colors.env-development}`), LOCAL `#72aee6`; pill text `#1d2327` on all three.
   - The dropdown opens below the node, left-aligned with it, 340px wide; background `#2c3338`,
     text `#f0f0f1`, 14px, line-height 1.5; padding 12px top and bottom, 16px at the sides; core's
     submenu shadow `0 3px 5px rgba(0,0,0,0.2)`.
@@ -182,6 +205,20 @@ Layout per breakpoint); colours from the repo-root DESIGN.md.
   Enter, as core's site-name item does, not on plain focus (Ada, 2026-11-30). For LOCAL and STAGING
   the node's `.ab-item` is a focusable `div role="menuitem" tabindex="0"`, not a link (agreed, BQ5).
   - The site name and every other admin bar item keep core's colours.
+
+  - **G (20e), DEVELOPMENT, from the harness.** The pill reads `DEVELOPMENT`, background
+    `#c5a5f0`, text `#1d2327`, with the same size, padding, radius and caret as the other two. The
+    dropdown heading is `Development site: safe mode is on`; there is no "Detected because"
+    line (the filter changed the environment, so the reason is `''`); `Made safe on this site:` then
+    `Emails blocked and logged`. The pill's text/background contrast is 7.58:1, and the pill
+    against the `#1d2327` bar 7.58:1 (handoff DESIGN.md). At 320px: no caret, the pill's link 46px
+    tall, the dropdown no wider than the viewport.
+  - **G (20f), DEVELOPMENT, from `WP_ENVIRONMENT_TYPE` set to `development`.** The same pill
+    (`DEVELOPMENT`, `#c5a5f0`) and heading (`Development site: safe mode is on`). The "Detected
+    because" line is `Detected because WP_ENVIRONMENT_TYPE is set to development`, unless
+    ORIGINAL_LOCK differs from SITE_URL and ORIGINAL_CONFIRMED is `1`, when it is the URL line
+    (a differing, confirmed URL decides first, and `env_type` then names the environment). No
+    LOCAL pill.
 
   Colour schemes (20a to 20c), STAGING, 1280px: on **every** scheme (Light, Blue, Default) the
   dropdown and its submenu are `background-color: #2c3338` (`{colors.adminbar-submenu}`), the same
