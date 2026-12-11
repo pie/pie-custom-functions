@@ -21,6 +21,7 @@ colors:
   adminbar-link: "#72aee6"
   adminbar-link-hover: "#9ec2e6"
   env-staging: "#f0c33c"
+  env-development: "#c5a5f0"
   env-local: "#72aee6"
   on-env: "#1d2327"
 typography:
@@ -51,6 +52,12 @@ spacing:
 components:
   env-label-staging:
     backgroundColor: "{colors.env-staging}"
+    textColor: "{colors.on-env}"
+    typography: "{typography.label-env}"
+    rounded: "{rounded.sm}"
+    padding: 0 10px
+  env-label-development:
+    backgroundColor: "{colors.env-development}"
     textColor: "{colors.on-env}"
     typography: "{typography.label-env}"
     rounded: "{rounded.sm}"
@@ -96,9 +103,9 @@ admin styles, except the environment label, which is meant to stand out.
 
 The admin bar tokens (`adminbar`, `on-adminbar`, `adminbar-submenu`, `adminbar-link`) and the
 admin screen tokens (`primary`, `surface`, `on-surface`, `background`, `border`, `success`) are
-core's. `env-staging` (amber) and `env-local` (blue) mark a non-production site; both carry
-`on-env` text, never white. The environment is always written out as well (STAGING, LOCAL), so
-colour is never the only signal.
+core's. `env-staging` (amber), `env-development` (purple) and `env-local` (blue) mark a
+non-production site; all three carry `on-env` text, never white. The environment is always
+written out as well (STAGING, DEVELOPMENT, LOCAL), so colour is never the only signal.
 
 ## Typography
 
