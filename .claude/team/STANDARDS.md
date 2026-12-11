@@ -27,7 +27,12 @@ There are no classes. Each option is owned by one file:
   `reset_duplicate_site_url_lock()`; `get_live_site_url()` in `pie/environment.php` reads it. The
   marker is `Pie\Environment\LIVE_URL_MARKER`; the MU file writes the same value as a literal in
   `get_duplicate_site_lock_key()` and `is_staging_site()`, so it doesn't need
-  `pie/environment.php` to load. `is_staging_site()` still reads the option directly.
+  `pie/environment.php` to load. For the same reason (S100), the MU file's own
+  `is_staging_site()` and `set_duplicate_site_url_lock()` (whether the lock exists) read the
+  option directly.
+- `pcf_siteurl_confirmed`: `pie-custom-functions-mu.php` writes it, through
+  `set_duplicate_site_url_lock()` (only when it adds the lock) and `reset_duplicate_site_url_lock()`,
+  and reads it through `is_live_url_confirmed()`.
 - `pie_admin_override` user meta: `pie/pie-admin-access.php` writes it; `is_pie_admin()` reads it.
 - `pie_csp_header`: `pie/security-headers.php`, read through `get_csp_header()`.
 - `pie_update_watchdog`: `pie/update-watchdog.php`.

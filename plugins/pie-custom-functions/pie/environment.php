@@ -1,6 +1,7 @@
 <?php
 /**
- * Environment detection: whether this site is production, a staging copy or a local copy.
+ * Environment detection: whether this site is production, staging, development or local, the four
+ * values WordPress uses for WP_ENVIRONMENT_TYPE.
  *
  * Functions and constants only. Including this file calls nothing (S103): the inputs are read on
  * the first call to get_environment() or get_environment_reason(), once per request. The label,
@@ -12,28 +13,28 @@
 
 namespace Pie\Environment;
 
+use function Pie\CustomFunctionsMUPlugin\is_live_url_confirmed;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-const ENVIRONMENT_PRODUCTION = 'production';
-const ENVIRONMENT_STAGING    = 'staging';
-const ENVIRONMENT_LOCAL      = 'local';
-const ENVIRONMENTS           = array( ENVIRONMENT_PRODUCTION, ENVIRONMENT_STAGING, ENVIRONMENT_LOCAL );
+const ENVIRONMENT_PRODUCTION  = 'production';
+const ENVIRONMENT_STAGING     = 'staging';
+const ENVIRONMENT_DEVELOPMENT = 'development';
+const ENVIRONMENT_LOCAL       = 'local';
+const ENVIRONMENTS            = array( ENVIRONMENT_PRODUCTION, ENVIRONMENT_STAGING, ENVIRONMENT_DEVELOPMENT, ENVIRONMENT_LOCAL );
 
 const REASON_URL      = 'url';
 const REASON_ENV_TYPE = 'env_type';
 const REASON_HOST     = 'host';
 
 /**
- * The WP_ENVIRONMENT_TYPE values that decide the environment, and what each one makes it.
- * 'production' and any other value don't decide.
+ * The WP_ENVIRONMENT_TYPE values that decide the environment; each makes it the same value.
+ * 'production' never decides: wp-config.php is copied with a clone, so a clone of a live site can
+ * still say production.
  */
-const ENV_TYPE_ENVIRONMENTS = array(
-	'staging'     => ENVIRONMENT_STAGING,
-	'development' => ENVIRONMENT_LOCAL,
-	'local'       => ENVIRONMENT_LOCAL,
-);
+const NON_PRODUCTION_ENV_TYPES = array( ENVIRONMENT_STAGING, ENVIRONMENT_DEVELOPMENT, ENVIRONMENT_LOCAL );
 
 const LOCAL_HOSTNAME      = 'localhost';
 const LOCAL_HOST_SUFFIXES = array( '.local', '.test' );
@@ -92,36 +93,90 @@ function get_local_host_marker( string $site_url ): string {
 }
 
 /**
+ * A URL reduced to what tells two sites apart: the lowercased host, any port, and the path with
+ * no trailing slash. The scheme is dropped, so http and https copies of one site match.
+ *
+ * The scheme is dropped because the lock in pcf_siteurl was first written from get_site_url(),
+ * which takes the scheme of the request that wrote it (http under WP-CLI), not of siteurl.
+ *
+ * The MU loader keeps its own copy, normalise_lock_url(), for is_staging_site(), so it loads
+ * without this file. A change here is made there too; the unit tests run both over the same URLs.
+ *
+ * @param string $url An absolute URL.
+ * @return string E.g. 'example.com/blog' for 'HTTPS://Example.com/blog/'; the URL trimmed and
+ *                lowercased when it has no host.
+ */
+function normalise_site_url( string $url ): string {
+	$parts = parse_url( trim( $url ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
+
+	if ( ! is_array( $parts ) || ! isset( $parts['host'] ) ) {
+		return rtrim( strtolower( trim( $url ) ), '/' );
+	}
+
+	$port = isset( $parts['port'] ) ? ':' . $parts['port'] : '';
+	$path = isset( $parts['path'] ) ? rtrim( $parts['path'], '/' ) : '';
+
+	return strtolower( $parts['host'] ) . $port . $path;
+}
+
+/**
+ * Whether the site URL is the saved live URL, compared with normalise_site_url().
+ *
+ * @param string $site_url The siteurl option.
+ * @param string $live_url The saved live URL, without the marker.
+ * @return bool
+ */
+function is_live_url( string $site_url, string $live_url ): bool {
+	return normalise_site_url( $site_url ) === normalise_site_url( $live_url );
+}
+
+/**
  * Decide the environment from its inputs. Pure: calls no WordPress function.
  *
  * The first check that matches decides, and `reason` names it:
- * 1. url: the live URL is set and differs from the site URL. Local if the site's host is
- *    local-type, else staging. `detail` is the live URL.
- * 2. env_type: WP_ENVIRONMENT_TYPE is staging (staging), or development or local (local).
- *    `detail` is the value.
+ * 1. url: the live URL is set and differs from the site URL (is_live_url()). The URL can't be
+ *    copied to a clone, as the marker protects it from search and replace, so this always makes
+ *    the site non-production, even when WP_ENVIRONMENT_TYPE says production. Which one:
+ *    WP_ENVIRONMENT_TYPE when it is staging, development or local; else local when the site's
+ *    host is local-type; else staging. `detail` is the live URL.
+ *    Only when the live URL is confirmed: a lock saved by an older version of the plugin is
+ *    unconfirmed until a PIE admin confirms the live site, and while it is, this check doesn't
+ *    decide and the checks below do.
+ * 2. env_type: WP_ENVIRONMENT_TYPE is staging, development or local, and the environment is that
+ *    value. `detail` is the value.
  * 3. host: the site's host is localhost or ends in .local or .test (local). `detail` is the
  *    marker that matched.
  * Otherwise production, with an empty reason and detail.
  *
- * @param string      $site_url The siteurl option.
- * @param string      $live_url The saved live URL, without the marker; '' when none is saved.
- * @param string|null $env_type WP_ENVIRONMENT_TYPE when it is set explicitly, else null.
+ * @param string      $site_url           The siteurl option.
+ * @param string      $live_url           The saved live URL, without the marker; '' when none is
+ *                                        saved.
+ * @param string|null $env_type           WP_ENVIRONMENT_TYPE when it is set explicitly, else null.
+ * @param bool        $live_url_confirmed Whether the saved live URL is confirmed
+ *                                        (is_live_url_confirmed()).
  * @return array{environment: string, reason: string, detail: string}
  */
-function resolve_environment( string $site_url, string $live_url, ?string $env_type ): array {
-	$local_host_marker = get_local_host_marker( $site_url );
+function resolve_environment( string $site_url, string $live_url, ?string $env_type, bool $live_url_confirmed ): array {
+	$local_host_marker   = get_local_host_marker( $site_url );
+	$non_production_type = in_array( $env_type, NON_PRODUCTION_ENV_TYPES, true ) ? $env_type : null;
 
-	if ( '' !== $live_url && $live_url !== $site_url ) {
+	if ( $live_url_confirmed && '' !== $live_url && ! is_live_url( $site_url, $live_url ) ) {
+		if ( null !== $non_production_type ) {
+			$environment = $non_production_type;
+		} else {
+			$environment = '' === $local_host_marker ? ENVIRONMENT_STAGING : ENVIRONMENT_LOCAL;
+		}
+
 		return array(
-			'environment' => '' === $local_host_marker ? ENVIRONMENT_STAGING : ENVIRONMENT_LOCAL,
+			'environment' => $environment,
 			'reason'      => REASON_URL,
 			'detail'      => $live_url,
 		);
 	}
 
-	if ( null !== $env_type && array_key_exists( $env_type, ENV_TYPE_ENVIRONMENTS ) ) {
+	if ( null !== $non_production_type ) {
 		return array(
-			'environment' => ENV_TYPE_ENVIRONMENTS[ $env_type ],
+			'environment' => $non_production_type,
 			'reason'      => REASON_ENV_TYPE,
 			'detail'      => $env_type,
 		);
@@ -175,7 +230,8 @@ function get_resolved_environment(): array {
 		$resolved = resolve_environment(
 			get_option( 'siteurl' ),
 			get_live_site_url(),
-			get_explicit_environment_type()
+			get_explicit_environment_type(),
+			is_live_url_confirmed()
 		);
 	}
 
@@ -185,7 +241,8 @@ function get_resolved_environment(): array {
 /**
  * The environment this site runs as: the detected one, then filtered.
  *
- * @return string ENVIRONMENT_PRODUCTION, ENVIRONMENT_STAGING or ENVIRONMENT_LOCAL.
+ * @return string ENVIRONMENT_PRODUCTION, ENVIRONMENT_STAGING, ENVIRONMENT_DEVELOPMENT or
+ *                ENVIRONMENT_LOCAL.
  */
 function get_environment(): string {
 	return filter_environment( get_resolved_environment() );
@@ -193,8 +250,8 @@ function get_environment(): string {
 
 /**
  * The environment this site would run as once its URL is saved as the live URL: detected with
- * the live URL equal to the site URL, so the URL check can't decide, then filtered as
- * get_environment() filters it.
+ * the live URL equal to the site URL and confirmed, as reset_duplicate_site_url_lock() leaves
+ * them, so the URL check can't decide, then filtered as get_environment() filters it.
  *
  * @return array{environment: string, reason: string, detail: string} As
  *                                                                   filter_resolved_environment()
@@ -204,7 +261,7 @@ function get_environment_once_live(): array {
 	$site_url = get_option( 'siteurl' );
 
 	return filter_resolved_environment(
-		resolve_environment( $site_url, $site_url, get_explicit_environment_type() )
+		resolve_environment( $site_url, $site_url, get_explicit_environment_type(), true )
 	);
 }
 
@@ -239,8 +296,9 @@ function filter_resolved_environment( array $resolved ): array {
  * @param array{environment: string, reason: string, detail: string} $resolved The detected
  *                                                                           environment, reason
  *                                                                           and detail.
- * @return string ENVIRONMENT_PRODUCTION, ENVIRONMENT_STAGING or ENVIRONMENT_LOCAL: the filtered
- *                value, or the detected one when the filter returns anything else.
+ * @return string ENVIRONMENT_PRODUCTION, ENVIRONMENT_STAGING, ENVIRONMENT_DEVELOPMENT or
+ *                ENVIRONMENT_LOCAL: the filtered value, or the detected one when the filter returns
+ *                anything else.
  */
 function filter_environment( array $resolved ): string {
 	/**

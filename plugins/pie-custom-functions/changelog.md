@@ -5,7 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-- Add: staging and local detection, with a STAGING / LOCAL label in the admin bar and a PIE-admin-only "This is the live site" confirmation
+- Add: staging, development and local detection, with a STAGING / DEVELOPMENT / LOCAL label in the admin bar and a PIE-admin-only "This is the live site" confirmation
+- Add: `pcf_siteurl_confirmed`. A new install's live URL is confirmed when it is saved; a live URL saved by an older version stays unconfirmed, and doesn't make the site staging in the label, until a PIE admin confirms it on the "This is the live site" screen. Nothing is written on upgrade
+- Update: staging detection (`is_staging_site()`, used by CF7 and multisite domain mapping) compares the live URL and the site URL without the scheme, the host's case or a trailing slash, so a site moved from http to https no longer counts as staging. The first live URL is saved from the `siteurl` option
+- Release step: after release, a PIE admin confirms the live URL on each existing install, from a read-only audit of sites with no `pcf_siteurl_confirmed`. The staging protections that follow (blocking emails, noindex, test-mode payments, pausing WooCommerce) ship only after this is done
 
 ## [1.7.0] 2026-06-30 
 

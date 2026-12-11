@@ -11,6 +11,7 @@
 
 namespace Pie\Environment;
 
+use function Pie\CustomFunctionsMUPlugin\is_live_url_confirmed;
 use function Pie\CustomFunctionsMUPlugin\is_pie_admin;
 use function Pie\CustomFunctionsMUPlugin\reset_duplicate_site_url_lock;
 
@@ -22,6 +23,10 @@ const ENVIRONMENT_NODE_ID       = 'pie-environment';
 const CONFIRM_LIVE_PAGE_SLUG    = 'pie-environment-confirm-live';
 const CONFIRM_LIVE_NONCE_ACTION = 'pie_environment_confirm_live';
 const CONFIRMED_QUERY_ARG       = 'pie-environment-confirmed';
+
+// The values of CONFIRMED_QUERY_ARG: what the site was before the PIE admin confirmed.
+const CONFIRMED_FROM_NON_PRODUCTION   = '1';
+const CONFIRMED_FROM_UNCONFIRMED_LIVE = 'unconfirmed-live';
 
 // The callbacks hooked below, all but add_confirmed_query_arg, call functions from
 // pie/environment.php. When that file didn't load, no hook is added, so its absence loses the
@@ -55,7 +60,10 @@ function can_confirm_live(): bool {
 /**
  * The text that names a non-production environment.
  *
- * @param string $environment ENVIRONMENT_STAGING or ENVIRONMENT_LOCAL.
+ * Any other value gets the staging text, so an unexpected value can't throw an error from
+ * mu-plugins.
+ *
+ * @param string $environment ENVIRONMENT_STAGING, ENVIRONMENT_DEVELOPMENT or ENVIRONMENT_LOCAL.
  * @return array{pill: string, heading: string, name: string} The pill text (shown uppercase by
  *                                                            the stylesheet), the dropdown
  *                                                            heading, and the name used in a
@@ -63,15 +71,20 @@ function can_confirm_live(): bool {
  */
 function get_environment_copy( string $environment ): array {
 	return match ( $environment ) {
-		ENVIRONMENT_STAGING => array(
-			'pill'    => __( 'Staging', 'pie-custom-functions' ),
-			'heading' => __( 'Staging site: safe mode is on', 'pie-custom-functions' ),
-			'name'    => __( 'staging', 'pie-custom-functions' ),
+		ENVIRONMENT_DEVELOPMENT => array(
+			'pill'    => __( 'Development', 'pie-custom-functions' ),
+			'heading' => __( 'Development site: safe mode is on', 'pie-custom-functions' ),
+			'name'    => __( 'development', 'pie-custom-functions' ),
 		),
-		ENVIRONMENT_LOCAL   => array(
+		ENVIRONMENT_LOCAL       => array(
 			'pill'    => __( 'Local', 'pie-custom-functions' ),
 			'heading' => __( 'Local site: safe mode is on', 'pie-custom-functions' ),
 			'name'    => __( 'local', 'pie-custom-functions' ),
+		),
+		default                 => array(
+			'pill'    => __( 'Staging', 'pie-custom-functions' ),
+			'heading' => __( 'Staging site: safe mode is on', 'pie-custom-functions' ),
+			'name'    => __( 'staging', 'pie-custom-functions' ),
 		),
 	};
 }
@@ -81,7 +94,7 @@ function get_environment_copy( string $environment ): array {
  *
  * @param array{reason: string, detail: string} $reason From get_environment_reason().
  * @return string Plain text, not escaped; '' when no check decided (the environment came from
- *                the pie_hosting_companion_environment filter).
+ *                the pie_hosting_companion_environment filter) or the reason is unexpected.
  */
 function get_environment_reason_text( array $reason ): string {
 	return match ( $reason['reason'] ) {
@@ -102,7 +115,7 @@ function get_environment_reason_text( array $reason ): string {
 				__( 'the site address ends in %s or is localhost', 'pie-custom-functions' ),
 				$reason['detail']
 			),
-		''              => '',
+		default         => '',
 	};
 }
 
@@ -266,7 +279,19 @@ function refuse_not_allowed(): void {
 }
 
 /**
- * Stop because the site already runs as production, so there is nothing to confirm.
+ * Whether there is a live site to confirm: the site isn't production, or its saved live URL
+ * hasn't been confirmed (a lock saved by an older version). The confirmation screen and its
+ * handler both check this, so they refuse only a production site with a confirmed live URL.
+ *
+ * @return bool
+ */
+function has_live_site_to_confirm(): bool {
+	return is_non_production() || ! is_live_url_confirmed();
+}
+
+/**
+ * Stop because the site already runs as production with a confirmed live URL, so there is
+ * nothing to confirm.
  *
  * @return void
  */
@@ -276,7 +301,7 @@ function refuse_already_live(): void {
 
 /**
  * Refuse the confirmation screen, before any output, to anyone who can't confirm, and on a
- * production site.
+ * production site with a confirmed live URL.
  *
  * @return void
  */
@@ -285,25 +310,31 @@ function check_confirm_live_page(): void {
 		refuse_not_allowed();
 	}
 
-	if ( ! is_non_production() ) {
+	if ( ! has_live_site_to_confirm() ) {
 		refuse_already_live();
 	}
 }
 
 /**
- * Render the confirmation screen. check_confirm_live_page() has run on its load hook.
+ * Render the confirmation screen. check_confirm_live_page() has run on its load hook, so a
+ * production site here has an unconfirmed live URL.
  *
  * @return void
  */
 function render_confirm_live_page(): void {
-	$reason               = get_environment_reason();
-	$environment_name     = get_environment_copy( get_environment() )['name'];
-	$reason_text          = get_environment_reason_text( $reason );
+	$unconfirmed_live = ! is_non_production();
+	$reason           = get_environment_reason();
+
+	// An unconfirmed live site is production, so it has no environment or reason to name: the
+	// template shows the "older version" line in their place.
+	$environment_name     = $unconfirmed_live ? '' : get_environment_copy( get_environment() )['name'];
+	$reason_text          = $unconfirmed_live ? '' : get_environment_reason_text( $reason );
 	$decided_by_url       = REASON_URL === $reason['reason'];
 	$once_live            = get_environment_once_live();
 	$stays_non_production = ENVIRONMENT_PRODUCTION !== $once_live['environment'];
 	$once_live_name       = $stays_non_production ? get_environment_copy( $once_live['environment'] )['name'] : '';
 	$once_live_reason     = get_environment_reason_text( $once_live );
+	$once_live_env_type   = REASON_ENV_TYPE === $once_live['reason'] ? $once_live['detail'] : '';
 	$live_url             = get_live_site_url();
 	$site_url             = get_option( 'siteurl' );
 	$protections          = get_environment_protections();
@@ -314,7 +345,8 @@ function render_confirm_live_page(): void {
 }
 
 /**
- * Handle the confirmation form: save this site's URL as the live URL, then go to the dashboard.
+ * Handle the confirmation form: save this site's URL as the confirmed live URL, then go to the
+ * dashboard.
  *
  * Every refusal writes nothing. A missing or bad nonce gets the same refusal as a user who can't
  * confirm.
@@ -333,13 +365,17 @@ function handle_confirm_live(): void {
 		refuse_not_allowed();
 	}
 
-	if ( ! is_non_production() ) {
+	if ( ! has_live_site_to_confirm() ) {
 		refuse_already_live();
 	}
 
+	// Read before the reset, which confirms the live URL. has_live_site_to_confirm() has passed,
+	// so a production site here has an unconfirmed live URL.
+	$confirmed_from = is_non_production() ? CONFIRMED_FROM_NON_PRODUCTION : CONFIRMED_FROM_UNCONFIRMED_LIVE;
+
 	reset_duplicate_site_url_lock();
 
-	wp_safe_redirect( add_query_arg( CONFIRMED_QUERY_ARG, '1', admin_url() ) );
+	wp_safe_redirect( add_query_arg( CONFIRMED_QUERY_ARG, $confirmed_from, admin_url() ) );
 	exit;
 }
 
@@ -352,7 +388,14 @@ function render_confirmed_notice(): void {
 	// Display only: the flag says which notice to show and changes nothing. The write it reports
 	// was checked with a nonce in handle_confirm_live().
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	if ( ! isset( $_GET[ CONFIRMED_QUERY_ARG ] ) || '1' !== $_GET[ CONFIRMED_QUERY_ARG ] ) {
+	if ( ! isset( $_GET[ CONFIRMED_QUERY_ARG ] ) ) {
+		return;
+	}
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- As above.
+	$confirmed_from = sanitize_key( wp_unslash( $_GET[ CONFIRMED_QUERY_ARG ] ) );
+
+	if ( CONFIRMED_FROM_NON_PRODUCTION !== $confirmed_from && CONFIRMED_FROM_UNCONFIRMED_LIVE !== $confirmed_from ) {
 		return;
 	}
 
@@ -362,30 +405,47 @@ function render_confirmed_notice(): void {
 
 	$live_url = get_live_site_url();
 
-	if ( ! is_non_production() ) {
+	if ( CONFIRMED_FROM_UNCONFIRMED_LIVE === $confirmed_from ) {
+		$message = sprintf(
+			/* translators: %s: the URL saved as the live URL. */
+			__( 'This site is confirmed as the live site. %s is saved as the live URL.', 'pie-custom-functions' ),
+			$live_url
+		);
+	} elseif ( ! is_non_production() ) {
 		$message = sprintf(
 			/* translators: %s: the URL saved as the live URL. */
 			__( 'This site is now treated as live. %s is saved as the live URL, and the staging protections are off.', 'pie-custom-functions' ),
 			$live_url
 		);
 	} else {
-		$reason_text = get_environment_reason_text( get_environment_reason() );
+		$reason      = get_environment_reason();
+		$reason_text = get_environment_reason_text( $reason );
 		$name        = get_environment_copy( get_environment() )['name'];
 
-		$message = '' === $reason_text
-			? sprintf(
-				/* translators: 1: the URL saved as the live URL, 2: the environment, staging or local. */
-				__( '%1$s is saved as the live URL. This site is still treated as %2$s.', 'pie-custom-functions' ),
+		if ( REASON_ENV_TYPE === $reason['reason'] ) {
+			$message = sprintf(
+				/* translators: 1: the URL saved as the live URL, 2: the environment: staging, development or local, 3: the value of WP_ENVIRONMENT_TYPE. */
+				__( '%1$s is registered as the live URL, but the site is currently identified as %2$s because WP_ENVIRONMENT_TYPE is set to %3$s in wp-config.php. If this is the live site, update WP_ENVIRONMENT_TYPE to production.', 'pie-custom-functions' ),
+				$live_url,
+				$name,
+				$reason['detail']
+			);
+		} elseif ( '' === $reason_text ) {
+			$message = sprintf(
+				/* translators: 1: the URL saved as the live URL, 2: the environment: staging, development or local. */
+				__( '%1$s is registered as the live URL, but the site is currently identified as %2$s.', 'pie-custom-functions' ),
 				$live_url,
 				$name
-			)
-			: sprintf(
-				/* translators: 1: the URL saved as the live URL, 2: the environment, staging or local, 3: why, e.g. "WP_ENVIRONMENT_TYPE is set to staging". */
-				__( '%1$s is saved as the live URL. This site is still treated as %2$s, because %3$s.', 'pie-custom-functions' ),
+			);
+		} else {
+			$message = sprintf(
+				/* translators: 1: the URL saved as the live URL, 2: the environment: staging, development or local, 3: why, e.g. "the site address ends in .local or is localhost". */
+				__( '%1$s is registered as the live URL, but the site is currently identified as %2$s because %3$s.', 'pie-custom-functions' ),
 				$live_url,
 				$name,
 				$reason_text
 			);
+		}
 	}
 
 	printf( '<div class="notice notice-success"><p>%s</p></div>', esc_html( $message ) );

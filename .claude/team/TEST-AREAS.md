@@ -36,6 +36,6 @@ Each area's PressTest files are under `tests/presstest/` (`presstest run <file>`
 | 03 | Plugin hiding | Plugins list, menus and blocked pages for non-PIE admins | none |
 | 04 | CSP header | Front end, admin and login headers; constant override; settings page | none |
 | 05 | Redirections | Rule filter, conditions, status codes, path handling | none |
-| 06 | Staging detection | `pcf_siteurl`, clone detection, CF7, multisite domain mapping; the environment label, its stylesheet, and confirming the live site | `environment_label_test.js` |
+| 06 | Staging detection | `pcf_siteurl` and `pcf_siteurl_confirmed`, clone detection, CF7, multisite domain mapping; the environment label (STAGING, DEVELOPMENT, LOCAL), its stylesheet, and confirming the live site, including confirming an older install's unconfirmed lock on a live site | `environment_label_test.js` |
 | 07 | Update watchdog | Start and complete, stuck alert, cron event | none |
 | 08 | Site still works | The whole site loads with the plugin active | `site_test.js` |

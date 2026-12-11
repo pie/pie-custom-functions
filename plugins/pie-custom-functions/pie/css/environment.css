@@ -23,7 +23,7 @@
 	box-shadow: 0 0 0 1px #1d2327, 0 0 0 5px #f0f0f1; /* {colors.adminbar}, {colors.on-adminbar} */
 }
 
-/* {components.env-label-staging} / {components.env-label-local}, {typography.label-env} */
+/* {components.env-label-staging} / {components.env-label-development} / {components.env-label-local}, {typography.label-env} */
 #wpadminbar #wp-admin-bar-pie-environment .pie-environment-pill {
 	display: inline-flex;
 	align-items: center;
@@ -42,6 +42,10 @@
 
 #wpadminbar #wp-admin-bar-pie-environment .pie-environment-pill-staging {
 	background-color: #f0c33c; /* {colors.env-staging} */
+}
+
+#wpadminbar #wp-admin-bar-pie-environment .pie-environment-pill-development {
+	background-color: #c5a5f0; /* {colors.env-development} */
 }
 
 #wpadminbar #wp-admin-bar-pie-environment .pie-environment-pill-local {
