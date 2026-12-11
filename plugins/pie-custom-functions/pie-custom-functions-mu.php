@@ -241,18 +241,17 @@ function update_domain_mapping(): void
 
 
 /**
- * Set up a protected site URL lock for staging detection
- * 
+ * Set up a protected site URL lock for staging detection.
+ *
  * Creates a protected version of the site URL that won't be affected
  * by search and replace operations during staging site creation.
- * 
+ *
  * @since 1.0.0
  * @return void
  */
-function set_duplicate_site_url_lock(): void
-{
-    // Add option does not overwrite options that are already set
-    add_option( 'pcf_siteurl', get_duplicate_site_lock_key() );
+function set_duplicate_site_url_lock(): void {
+	// Add option does not overwrite options that are already set.
+	add_option( 'pcf_siteurl', get_duplicate_site_lock_key() );
 }
 
 /**
@@ -291,23 +290,22 @@ function get_duplicate_site_lock_key( string $url = '' ): string {
 }
 
 /**
- * Determine if current site is a staging environment
- * 
+ * Determine if current site is a staging environment.
+ *
  * Compares the current site URL with the protected live site URL
  * to determine if this is a staging site or the live production site.
- * 
+ *
  * @since 1.0.0
- * @return bool True if this is a staging site, false if live site
+ * @return bool True if this is a staging site, false if live site.
  */
-function is_staging_site(): bool
-{
-    // Gets both current site url and known live site url
-    $pcf_current_site_url = get_option( 'siteurl' );
-    $pcf_live_site_url = get_option( 'pcf_siteurl' );
+function is_staging_site(): bool {
+	// Gets both current site url and known live site url.
+	$pcf_current_site_url = get_option( 'siteurl' );
+	$pcf_live_site_url    = get_option( 'pcf_siteurl' );
 
-    // Remove constant from saved live site url to produce accurate live site url
-    $live_site_url = str_replace( '_[pcf_site_url]_', '', $pcf_live_site_url );
+	// Remove constant from saved live site url to produce accurate live site url.
+	$live_site_url = str_replace( '_[pcf_site_url]_', '', $pcf_live_site_url );
 
-    // Compare strings of current site and known live site, returns bool
-    return $live_site_url !== $pcf_current_site_url;
+	// Compare strings of current site and known live site, returns bool.
+	return $live_site_url !== $pcf_current_site_url;
 }
