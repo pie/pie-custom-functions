@@ -45,6 +45,8 @@ include_once plugin_dir_path( __FILE__ ) . 'pie/branda-config.php';
 include_once plugin_dir_path( __FILE__ ) . 'pie/security-headers.php';
 include_once plugin_dir_path( __FILE__ ) . 'pie/update-watchdog.php';
 include_once plugin_dir_path( __FILE__ ) . 'pie/pie-admin-access.php';
+include_once plugin_dir_path( __FILE__ ) . 'pie/environment.php';
+include_once plugin_dir_path( __FILE__ ) . 'pie/environment-label.php';
 
 pie_hide_plugin( 'pie-custom-functions/pie-custom-functions.php' );
 
@@ -239,61 +241,123 @@ function update_domain_mapping(): void
 
 
 /**
- * Set up a protected site URL lock for staging detection
- * 
+ * Set up a protected site URL lock for staging detection.
+ *
  * Creates a protected version of the site URL that won't be affected
  * by search and replace operations during staging site creation.
- * 
+ *
+ * Only when it creates the lock (a new install) does it mark the lock confirmed
+ * (pcf_siteurl_confirmed). A lock that is already there is left as it is, confirmed or not, so
+ * a lock saved by an older version stays unconfirmed (is_live_url_confirmed()).
+ *
  * @since 1.0.0
  * @return void
  */
-function set_duplicate_site_url_lock(): void
-{
-    // Add option does not overwrite options that are already set
-    add_option( 'pcf_siteurl', get_duplicate_site_lock_key() );
+function set_duplicate_site_url_lock(): void {
+	if ( false !== get_option( 'pcf_siteurl' ) ) {
+		return;
+	}
+
+	// The URL comes from the siteurl option, not get_site_url(), which takes the request's scheme
+	// (http under WP-CLI).
+	add_option( 'pcf_siteurl', get_duplicate_site_lock_key( get_option( 'siteurl' ) ) );
+	add_option( 'pcf_siteurl_confirmed', '1' );
 }
 
 /**
- * Generate a protected site URL key for staging detection
- * 
+ * Re-baseline the live site URL: save this site's URL as the live URL, and mark it confirmed.
+ *
+ * Takes the URL from the siteurl option, the value staging detection compares with, not from
+ * get_site_url(), which takes the current request's scheme.
+ *
+ * @return void
+ */
+function reset_duplicate_site_url_lock(): void {
+	// The lock first: if the second write failed, the new lock would be unconfirmed, never an old
+	// lock confirmed.
+	update_option( 'pcf_siteurl', get_duplicate_site_lock_key( get_option( 'siteurl' ) ) );
+	update_option( 'pcf_siteurl_confirmed', '1' );
+}
+
+/**
+ * Whether the live URL in pcf_siteurl was confirmed: saved by this version when it created the
+ * lock, or by reset_duplicate_site_url_lock(). A lock saved by an older version has no
+ * pcf_siteurl_confirmed and is unconfirmed until a PIE admin confirms the live site.
+ *
+ * Pie\Environment\get_environment() reads this: while the lock is unconfirmed, a URL that differs
+ * from it doesn't make the site non-production. is_staging_site() doesn't read it.
+ *
+ * @return bool
+ */
+function is_live_url_confirmed(): bool {
+	return '1' === get_option( 'pcf_siteurl_confirmed' );
+}
+
+/**
+ * Generate a protected site URL key for staging detection.
+ *
  * Creates a URL with an embedded constant that won't be affected by
  * search and replace operations during staging site deployment.
- * 
+ *
  * @since 1.0.0
- * @return string The protected site URL with embedded constant
+ * @param string $url Optional. The URL to protect. Default '' (the current site's URL, from get_site_url()).
+ * @return string The protected site URL with embedded constant.
  */
-function get_duplicate_site_lock_key(): string
-{
-    // Grabs site url from current site
-    $site_url = get_site_url();
+function get_duplicate_site_lock_key( string $url = '' ): string {
+	// Grabs site url from current site when none is passed.
+	$site_url = '' === $url ? get_site_url() : $url;
 
-    // Inserts constant into url to ensure no search and replace done to staging will affect it
-    return substr_replace(
-        $site_url,
-        '_[pcf_site_url]_',
-        intval( strlen( $site_url ) / 2 ),
-        0
-    );
+	// Inserts constant into url to ensure no search and replace done to staging will affect it.
+	return substr_replace(
+		$site_url,
+		'_[pcf_site_url]_',
+		intval( strlen( $site_url ) / 2 ),
+		0
+	);
 }
 
 /**
- * Determine if current site is a staging environment
- * 
+ * Determine if current site is a staging environment.
+ *
  * Compares the current site URL with the protected live site URL
  * to determine if this is a staging site or the live production site.
- * 
+ *
  * @since 1.0.0
- * @return bool True if this is a staging site, false if live site
+ * @return bool True if this is a staging site, false if live site.
  */
-function is_staging_site(): bool
-{
-    // Gets both current site url and known live site url
-    $pcf_current_site_url = get_option( 'siteurl' );
-    $pcf_live_site_url = get_option( 'pcf_siteurl' );
+function is_staging_site(): bool {
+	// Gets both current site url and known live site url.
+	$pcf_current_site_url = get_option( 'siteurl' );
+	$pcf_live_site_url    = get_option( 'pcf_siteurl' );
 
-    // Remove constant from saved live site url to produce accurate live site url
-    $live_site_url = str_replace( '_[pcf_site_url]_', '', $pcf_live_site_url );
+	// Remove constant from saved live site url to produce accurate live site url.
+	$live_site_url = str_replace( '_[pcf_site_url]_', '', $pcf_live_site_url );
 
-    // Compare strings of current site and known live site, returns bool
-    return $live_site_url !== $pcf_current_site_url;
+	// Compare the two URLs without the scheme, the host's case or a trailing slash, returns bool.
+	return normalise_lock_url( $live_site_url ) !== normalise_lock_url( $pcf_current_site_url );
+}
+
+/**
+ * A URL reduced to what tells two sites apart: the lowercased host, any port, and the path with
+ * no trailing slash. The scheme is dropped, so http and https copies of one site match.
+ *
+ * The same rules as Pie\Environment\normalise_site_url(), kept here so this file loads without
+ * pie/environment.php (S100). A change there is made here too; the unit tests run both over the
+ * same URLs.
+ *
+ * @param string $url An absolute URL.
+ * @return string E.g. 'example.com/blog' for 'HTTPS://Example.com/blog/'; the URL trimmed and
+ *                lowercased when it has no host.
+ */
+function normalise_lock_url( string $url ): string {
+	$parts = parse_url( trim( $url ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
+
+	if ( ! is_array( $parts ) || ! isset( $parts['host'] ) ) {
+		return rtrim( strtolower( trim( $url ) ), '/' );
+	}
+
+	$port = isset( $parts['port'] ) ? ':' . $parts['port'] : '';
+	$path = isset( $parts['path'] ) ? rtrim( $parts['path'], '/' ) : '';
+
+	return strtolower( $parts['host'] ) . $port . $path;
 }

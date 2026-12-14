@@ -20,3 +20,4 @@ define( 'TESTS_CODE_DIR', dirname( __DIR__, 2 ) . '/plugins/pie-custom-functions
 require_once __DIR__ . '/TestCase.php';
 
 // The files under test, e.g. require_once TESTS_CODE_DIR . '/inc/business-rules.php';
+require_once TESTS_CODE_DIR . '/pie/environment.php'; // Unit A: functions only at top level (S103).
