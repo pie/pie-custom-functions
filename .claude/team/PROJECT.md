@@ -42,6 +42,7 @@ values.
 
 - **Approvers:** none
 - **Trusted:** none
+- **Areas:** defaults kept (Anna Werno, 22 Dec 2026)
 - **Re-approval triggers:** none (the defaults in /ada:begin apply)
 
 Approvers never need approval. When Approvers is `none`, no brief needs approval. Otherwise
