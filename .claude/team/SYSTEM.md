@@ -26,7 +26,7 @@ What it stores (no custom tables, no transients, no REST routes):
 | `pie_custom_functions_version` | option | main:138 | main:292 | The version last deployed to `mu-plugins` |
 | `pie_admin_role_cleanup_done` | option | MU:76 | MU:63 | One-off migration flag for removing the legacy `pie_admin` role |
 | `pcf_siteurl` | option | MU:263 (`set_duplicate_site_url_lock()`, `add_option`, only when it is missing); MU:278 (`reset_duplicate_site_url_lock()`, `update_option`, from the "This is the live site" confirmation) | MU:331 (`is_staging_site()`); env:61 (`get_live_site_url()`) | The live site URL with `_[pcf_site_url]_` inserted at its midpoint, for staging detection. The MU file writes the marker as a literal (MU:313) and `is_staging_site()` strips its own literal; `get_live_site_url()` strips `LIVE_URL_MARKER` (env:50) |
-| `pcf_siteurl_confirmed` | option | MU:264 (`set_duplicate_site_url_lock()`, `add_option`, only in the request that adds `pcf_siteurl`); MU:279 (`reset_duplicate_site_url_lock()`, `update_option`). Nothing else; an upgrade writes nothing | MU:293 (`is_live_url_confirmed()`), called by env:234 (`get_resolved_environment()`) and env-label:289 (`has_live_site_to_confirm()`) | `'1'` when the live URL in `pcf_siteurl` is confirmed. Missing on a lock saved by an older version (unconfirmed): `get_environment()` then ignores the URL check. `is_staging_site()` doesn't read it |
+| `pcf_siteurl_confirmed` | option | MU:264 (`set_duplicate_site_url_lock()`, `add_option`, only in the request that adds `pcf_siteurl`); MU:279 (`reset_duplicate_site_url_lock()`, `update_option`). Nothing else; an upgrade writes nothing | MU:293 (`is_live_url_confirmed()`), called by env:234 (`get_resolved_environment()`), env-label:256 (`should_list_confirm_live_page()`) and env-label:310 (`has_live_site_to_confirm()`) | `'1'` when the live URL in `pcf_siteurl` is confirmed. Missing on a lock saved by an older version (unconfirmed): `get_environment()` then ignores the URL check. `is_staging_site()` doesn't read it |
 | `pie_csp_header` | option | Settings API (sec:112) | sec:30 | The CSP header value |
 | `pie_update_watchdog` | option, autoload off | wd:65, 112-114, 138-142 | wd | Map of update key → `{type, name, started_at}` |
 | `pie_admin_override` | user meta | adm:63 (set) / adm:65 (delete) | MU:135 | Makes a non-`@pie.co.de` user a PIE admin |
@@ -80,11 +80,11 @@ Filters the plugin offers:
 | `pie_update_watchdog_check` (cron) | `check_stuck_update` (wd:24) | Removes the entry and emails the alert |
 | `admin_bar_menu`, priority 31 | `add_environment_node` (env-label:40) | When the site isn't production, the label after the site name (core's is at 30) |
 | `wp_enqueue_scripts`, `admin_enqueue_scripts` | `enqueue_environment_styles` (env-label:41-42) | `pie/css/environment.css`, only while the admin bar shows on a site that isn't production |
-| `admin_menu` | `register_confirm_live_page` (env-label:43) | PIE admins only: the confirmation screen, no menu entry (parent `options.php`) |
-| `load-admin_page_pie-environment-confirm-live` | `check_confirm_live_page` (env-label:44) | Refuses the screen before output: not allowed, or production with a confirmed live URL |
-| `admin_post_pie_environment_confirm_live` (no `nopriv`) | `handle_confirm_live` (env-label:45) | Checks, then `reset_duplicate_site_url_lock()` and a redirect to the dashboard |
-| `admin_notices` | `render_confirmed_notice` (env-label:46) | The success notice on the dashboard after confirming |
-| `removable_query_args` | `add_confirmed_query_arg` (env-label:47) | Strips `pie-environment-confirmed` from the address bar |
+| `admin_menu` | `register_confirm_live_page` (env-label:43) | PIE admins only: the confirmation screen, under Tools as "Confirm live site" when `should_list_confirm_live_page()` (env-label:255), otherwise with no menu entry (parent `options.php`) |
+| `load-<the suffix add_submenu_page() returns>`: `load-tools_page_pie-environment-confirm-live` under Tools, `load-admin_page_pie-environment-confirm-live` otherwise | `check_confirm_live_page`, hooked inside `register_confirm_live_page()` (env-label:289), not at file load: WordPress builds the load hook from the parent | Refuses the screen before output: not allowed, or production with a confirmed live URL |
+| `admin_post_pie_environment_confirm_live` (no `nopriv`) | `handle_confirm_live` (env-label:44) | Checks, then `reset_duplicate_site_url_lock()` and a redirect to the dashboard |
+| `admin_notices` | `render_confirmed_notice` (env-label:45) | The success notice on the dashboard after confirming |
+| `removable_query_args` | `add_confirmed_query_arg` (env-label:46) | Strips `pie-environment-confirmed` from the address bar |
 
 ## Fragile areas
 
@@ -214,7 +214,8 @@ Traps:
   holding the temporary URL. After launch on its real domain, `is_staging_site()` sees a clone,
   and so does `get_environment()` once the lock is confirmed (a new install's lock is confirmed
   from the start). **At launch, a PIE admin presses "This is the live site"** on the confirmation
-  screen (`/wp-admin/admin.php?page=pie-environment-confirm-live`), which saves the real domain
+  screen (Tools > Confirm live site while the site is production with an unconfirmed lock, the
+  admin-bar label's link otherwise, or `/wp-admin/admin.php?page=pie-environment-confirm-live`), which saves the real domain
   as the confirmed live URL. The plugin can't tell a launch from a clone by itself: it can't know a
   site's intended production domain, and staging and development sites can be on public domains
   too.
@@ -254,7 +255,7 @@ environments, as WordPress has them: `production`, `staging`, `development`, `lo
   core, the environment variable counts only when `getenv()` exists (a host can disable it);
   without it, only the constant counts.
 - **Re-baseline.** A PIE admin with `manage_options` confirms on the screen
-  `admin.php?page=pie-environment-confirm-live`; `handle_confirm_live()` (env-label:355) checks
+  `admin.php?page=pie-environment-confirm-live`; `handle_confirm_live()` (env-label:377) checks
   the user, then the nonce (a bad or missing one gets the same "not allowed"), then that there is
   a live site to confirm, notes whether the site was production (so its lock was unconfirmed),
   and calls `reset_duplicate_site_url_lock()`. It redirects to the dashboard with
@@ -263,11 +264,13 @@ environments, as WordPress has them: `production`, `staging`, `development`, `lo
   `get_duplicate_site_lock_key( get_option( 'siteurl' ) )`: the `siteurl` option, not
   `get_site_url()`, which takes the request's scheme (and the `site_url` filter) (from the code,
   `wp-includes/link-template.php:3933-3934`). It also sets `pcf_siteurl_confirmed`.
-- **What can be confirmed.** The screen (`check_confirm_live_page()`, env-label:308) and the
-  handler both ask `has_live_site_to_confirm()` (env-label:288): the site isn't production, **or**
+- **What can be confirmed.** The screen (`check_confirm_live_page()`, env-label:329) and the
+  handler both ask `has_live_site_to_confirm()` (env-label:309): the site isn't production, **or**
   its lock is unconfirmed. They refuse only a production site with a confirmed lock. The admin
-  bar shows nothing new on an unconfirmed production site: a PIE admin reaches the screen by its
-  address. There, in place of the "thinks this is a … site because …" line, it says "This site's
+  bar shows nothing new on an unconfirmed production site: a PIE admin with `manage_options`
+  reaches the screen from Tools > Confirm live site (`should_list_confirm_live_page()`,
+  env-label:255), listed only there, so a staging clone isn't invited to promote itself from the
+  menu; on a site that isn't production the admin-bar label's link reaches it. There, in place of the "thinks this is a … site because …" line, it says "This site's
   live address was saved by an older version of Hosting Companion and hasn't been confirmed yet."
 - **Release step for the confirmed-lock rule.** After the release, a PIE admin confirms each
   existing install, from a read-only audit listing locks with no `pcf_siteurl_confirmed`. Unit B
@@ -358,13 +361,15 @@ hand (one alert, entry gone); bulk updates.
 
 ## Known gotchas
 
-- **Locally, edits under `pie/` may not be live.** The loader includes `pie/` relative to its
-  own path (MU:42-49). If `mu-plugins/pie-custom-functions-mu.php` is a symlink to the plugin's
-  file, it loads the checkout's `pie/` and edits are live. A deploy (whenever the stored
-  `pie_custom_functions_version` is below the header) copies `pie/` into `mu-plugins/` and
-  `rename()`s a real file over the symlink, replacing the link. From then on the site runs the
-  copy in `mu-plugins/`, and edits in the checkout don't show until the next deploy. Before
-  testing a change locally, check with `ls -l wp-content/mu-plugins/`.
+- **Locally, edits under `pie/` aren't live.** The site runs the copy in `mu-plugins/`, made by
+  the last deploy (whenever the stored `pie_custom_functions_version` is below the header), so
+  edits in the checkout don't show until the next one. Don't symlink
+  `mu-plugins/pie-custom-functions-mu.php` to the checkout: the loader includes `pie/` relative
+  to `plugin_dir_path( __FILE__ )` (MU:42-49), which keeps the unresolved symlink path, so the
+  site fatals under PHP-FPM. WP-CLI resolves the link, so `wp eval` still passes and hides it.
+  To test a change, back up `mu-plugins/pie-custom-functions-mu.php` and `mu-plugins/pie/`, copy
+  the checkout's over them, and restore the backup afterwards. Check with
+  `ls -l wp-content/mu-plugins/`.
 - **Redirect capture groups don't work.** The docblock advertises `$1` (redir:28), but the
   destination is used as it is (redir:298-302).
 - **Off-site redirects become the home page.** `wp_validate_redirect( ..., home_url() )` rewrites

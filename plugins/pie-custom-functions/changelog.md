@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Add: "Confirm live site" under Tools, for a PIE admin on a production site whose live URL is unconfirmed. The screen's address and the admin bar link are unchanged
 
 ## [1.8.0] 2026-12-22 
 - Add: staging, development and local detection, with a STAGING / DEVELOPMENT / LOCAL label in the admin bar and a PIE-admin-only "This is the live site" confirmation

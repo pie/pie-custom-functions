@@ -13,6 +13,13 @@
  * here, and core's wp_die() and wp_safe_redirect(), which are made to throw so the code's exit
  * after a redirect isn't reached. What the screen says is in the functional script, confirm-live-site.md.
  *
+ * Step 1, the Tools menu link (.claude/handoff/BRIEF.md for task 1221747979280256, Decisions and
+ * Definition of done 1 to 3): should_list_confirm_live_page() is true only for a PIE admin with
+ * manage_options on a production site whose live URL is unconfirmed; register_confirm_live_page()
+ * puts the screen under tools.php then, under options.php otherwise, and nothing for a user who
+ * isn't a PIE admin; the guard is hooked on 'load-' . the suffix add_submenu_page() returns, in both
+ * placements. add_submenu_page() is stubbed to return the suffix WordPress would.
+ *
  * Each test runs in its own process: get_environment() caches its answer for the request.
  *
  * @package pie-custom-functions
@@ -23,6 +30,7 @@
 
 namespace PIE\CustomFunctions\Tests\Environment;
 
+use Brain\Monkey\Actions;
 use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -33,11 +41,13 @@ use PIE\CustomFunctions\Tests\TestCase;
 use function Pie\Environment\check_confirm_live_page;
 use function Pie\Environment\handle_confirm_live;
 use function Pie\Environment\has_live_site_to_confirm;
+use function Pie\Environment\register_confirm_live_page;
 use function Pie\Environment\render_confirmed_notice;
+use function Pie\Environment\should_list_confirm_live_page;
 
 /**
- * Tests for has_live_site_to_confirm(), check_confirm_live_page(), handle_confirm_live() and
- * render_confirmed_notice().
+ * Tests for has_live_site_to_confirm(), check_confirm_live_page(), handle_confirm_live(),
+ * render_confirmed_notice(), should_list_confirm_live_page() and register_confirm_live_page().
  */
 #[RunTestsInSeparateProcesses]
 #[PreserveGlobalState( false )]
@@ -362,10 +372,189 @@ final class ConfirmLiveTest extends TestCase {
 	}
 
 	/**
+	 * Who gets the Tools item, on which site. BRIEF.md (step 1), Decisions: listed only when
+	 * can_confirm_live() (a PIE admin with manage_options), the site is production and the live URL
+	 * is unconfirmed; not has_live_site_to_confirm(), which is also true on every non-production site.
+	 * Definition of done 1: true for the one case, false when any one condition is missing.
+	 *
+	 * @return array<string, array{string, bool, bool, bool, bool}> Site kind, lock confirmed, is a PIE admin, can manage options, expected.
+	 */
+	public static function listing_cases(): array {
+		return array(
+			'PIE admin, manage_options, production, unconfirmed lock' => array( 'production', false, true, true, true ),
+			'production by detection: an unconfirmed lock holding another URL does not decide (an older install since moved)' => array( 'staging', false, true, true, true ),
+			'not a PIE admin'                            => array( 'production', false, false, true, false ),
+			'a PIE admin who cannot manage options'      => array( 'production', false, true, false, false ),
+			'neither a PIE admin nor able to manage options' => array( 'production', false, false, false, false ),
+			'production, confirmed lock'                 => array( 'production', true, true, true, false ),
+			'staging by URL, confirmed lock'             => array( 'staging', true, true, true, false ),
+			'staging by WP_ENVIRONMENT_TYPE, unconfirmed lock' => array( 'staging-env-type', false, true, true, false ),
+			'development by WP_ENVIRONMENT_TYPE, unconfirmed lock' => array( 'development-env-type', false, true, true, false ),
+			'local by WP_ENVIRONMENT_TYPE, unconfirmed lock' => array( 'local-env-type', false, true, true, false ),
+			'local by its .local host, unconfirmed lock' => array( 'local-host', false, true, true, false ),
+		);
+	}
+
+	#[DataProvider( 'listing_cases' )]
+	public function test_the_tools_item_is_listed_only_for_a_pie_admin_who_can_manage_options_on_an_unconfirmed_production_site(
+		string $kind,
+		bool $confirmed,
+		bool $is_pie_admin,
+		bool $can_manage,
+		bool $expected
+	): void {
+		$this->given_a_site( $kind, $confirmed );
+		Functions\when( 'Pie\\CustomFunctionsMUPlugin\\is_pie_admin' )->justReturn( $is_pie_admin );
+		Functions\when( 'current_user_can' )->justReturn( $can_manage );
+
+		$this->assertSame( $expected, should_list_confirm_live_page() );
+	}
+
+	public function test_the_tools_item_is_not_listed_on_a_site_the_environment_filter_makes_non_production(): void {
+		// BRIEF.md, Decisions: "! is_non_production()", which applies pie_hosting_companion_environment
+		// (API.md). Detection says production, the lock is unconfirmed, the user can confirm: only the
+		// filter's staging stops the item.
+		$this->given_a_site( 'production', false );
+		Filters\expectApplied( 'pie_hosting_companion_environment' )->atLeast()->once()->andReturn( 'staging' );
+
+		$this->assertFalse( should_list_confirm_live_page() );
+	}
+
+	public function test_the_tools_item_is_listed_on_a_site_the_environment_filter_makes_production(): void {
+		// The other way round: local by WP_ENVIRONMENT_TYPE, but the filter says production, so the
+		// site is production as is_non_production() answers it.
+		$this->given_a_site( 'local-env-type', false );
+		Filters\expectApplied( 'pie_hosting_companion_environment' )->atLeast()->once()->andReturn( 'production' );
+
+		$this->assertTrue( should_list_confirm_live_page() );
+	}
+
+	/**
+	 * Where a PIE admin who can manage options gets the screen, and the page hook suffix WordPress
+	 * returns for that placement. BRIEF.md, Decisions: under tools.php, labelled "Confirm live site",
+	 * when should_list_confirm_live_page() is true; otherwise registered as now, under options.php
+	 * (no menu entry). The page title stays "Treat this site as the live site?" and the slug stays
+	 * pie-environment-confirm-live (the admin-bar link keeps admin.php?page=pie-environment-confirm-live).
+	 *
+	 * @return array<string, array{string, bool, string, string}> Site kind, lock confirmed, expected parent, the suffix add_submenu_page() returns.
+	 */
+	public static function placement_cases(): array {
+		return array(
+			'production, unconfirmed lock: under Tools'    => array( 'production', false, 'tools.php', 'tools_page_pie-environment-confirm-live' ),
+			'production, unconfirmed lock: whatever suffix WordPress returns' => array( 'production', false, 'tools.php', 'werkzeuge_page_pie-environment-confirm-live' ),
+			'production, confirmed lock: no menu entry'    => array( 'production', true, 'options.php', 'admin_page_pie-environment-confirm-live' ),
+			'staging by URL, confirmed lock: no menu entry' => array( 'staging', true, 'options.php', 'admin_page_pie-environment-confirm-live' ),
+			'development, unconfirmed lock: no menu entry' => array( 'development-env-type', false, 'options.php', 'admin_page_pie-environment-confirm-live' ),
+			'local, unconfirmed lock: no menu entry'       => array( 'local-env-type', false, 'options.php', 'admin_page_pie-environment-confirm-live' ),
+			'local, unconfirmed lock: whatever suffix WordPress returns' => array( 'local-env-type', false, 'options.php', 'some_other_page_pie-environment-confirm-live' ),
+		);
+	}
+
+	/**
+	 * Definition of done 2 and 3: the parent follows should_list_confirm_live_page(), and the screen's
+	 * guard is hooked on 'load-' . the suffix add_submenu_page() returned, in both placements, so the
+	 * 403 and 409 refusals still fire under Tools (BRIEF.md, Decisions, "The guard must follow the page").
+	 *
+	 * @param string $kind            The site kind, as given_a_site() takes it.
+	 * @param bool   $confirmed       Whether the lock is confirmed.
+	 * @param string $expected_parent The parent slug expected.
+	 * @param string $suffix          The page hook suffix the stubbed add_submenu_page() returns.
+	 */
+	#[DataProvider( 'placement_cases' )]
+	public function test_a_pie_admin_gets_the_screen_under_tools_only_when_listed_with_the_guard_on_the_returned_page_hook(
+		string $kind,
+		bool $confirmed,
+		string $expected_parent,
+		string $suffix
+	): void {
+		$this->given_a_site( $kind, $confirmed );
+		$calls = array();
+		Functions\when( 'add_submenu_page' )->alias(
+			static function ( ...$args ) use ( &$calls, $suffix ) {
+				$calls[] = $args;
+				return $suffix;
+			}
+		);
+		$guard = null;
+		Actions\expectAdded( 'load-' . $suffix )->once()->whenHappen(
+			static function ( $callback ) use ( &$guard ) {
+				$guard = $callback;
+			}
+		);
+
+		register_confirm_live_page();
+
+		$this->assertCount( 1, $calls, 'The screen is registered once.' );
+		list( $parent_slug, $page_title, $menu_title, , $menu_slug ) = array_pad( $calls[0], 5, null );
+		$this->assertSame( $expected_parent, $parent_slug, 'The parent menu.' );
+		$this->assertSame( 'pie-environment-confirm-live', $menu_slug, 'The slug the admin-bar link and the typed address use.' );
+		$this->assertSame( 'Treat this site as the live site?', $page_title, 'The page title stays.' );
+		if ( 'tools.php' === $expected_parent ) {
+			$this->assertSame( 'Confirm live site', $menu_title, 'The Tools item\'s label.' );
+		}
+
+		// What is hooked there is the screen's guard: it refuses a user who isn't a PIE admin with a
+		// 403 before anything else (test_the_screen_refuses_a_user_who_is_not_a_pie_admin_before_anything_else).
+		$this->assertIsCallable( $guard, 'A callback is hooked on load-' . $suffix . '.' );
+		Functions\when( 'Pie\\CustomFunctionsMUPlugin\\is_pie_admin' )->justReturn( false );
+		$this->expect_refusal( 403, static fn() => call_user_func( $guard ) );
+	}
+
+	public function test_the_guard_hooked_under_tools_still_refuses_a_confirmed_production_site_with_a_409(): void {
+		// The guard under Tools gives the same refusals as on the hidden page: registered under Tools
+		// (unconfirmed production), then asked about a confirmed production site, it gives the 409.
+		$this->given_a_site( 'production', false );
+		Functions\when( 'add_submenu_page' )->justReturn( 'tools_page_pie-environment-confirm-live' );
+		$guard = null;
+		Actions\expectAdded( 'load-tools_page_pie-environment-confirm-live' )->once()->whenHappen(
+			static function ( $callback ) use ( &$guard ) {
+				$guard = $callback;
+			}
+		);
+
+		register_confirm_live_page();
+		$this->assertIsCallable( $guard );
+
+		Functions\when( 'Pie\\CustomFunctionsMUPlugin\\is_live_url_confirmed' )->justReturn( true );
+		$this->expect_refusal( 409, static fn() => call_user_func( $guard ) );
+	}
+
+	/**
+	 * Sites a client administrator could be on.
+	 *
+	 * @return array<string, array{string, bool}> Site kind, lock confirmed.
+	 */
+	public static function client_admin_sites(): array {
+		return array(
+			'production, unconfirmed lock' => array( 'production', false ),
+			'production, confirmed lock'   => array( 'production', true ),
+			'staging by URL'               => array( 'staging', true ),
+			'local, unconfirmed lock'      => array( 'local-env-type', false ),
+		);
+	}
+
+	#[DataProvider( 'client_admin_sites' )]
+	public function test_nothing_is_registered_for_a_user_who_is_not_a_pie_admin( string $kind, bool $confirmed ): void {
+		// Definition of done 2: "registers nothing for a non-PIE admin", whatever the site. A client
+		// administrator has manage_options.
+		$this->given_a_site( $kind, $confirmed );
+		Functions\when( 'Pie\\CustomFunctionsMUPlugin\\is_pie_admin' )->justReturn( false );
+		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\expect( 'add_submenu_page' )->never();
+
+		register_confirm_live_page();
+
+		$this->assertFalse( has_action( 'load-tools_page_pie-environment-confirm-live' ), 'No guard under Tools.' );
+		$this->assertFalse( has_action( 'load-admin_page_pie-environment-confirm-live' ), 'No guard on the hidden page.' );
+	}
+
+	/**
 	 * Sets the options so the site is the given kind, and whether its lock was confirmed.
 	 *
 	 * @param string $kind      'production' (siteurl matches the lock, no env type), 'staging' (the
-	 *                          URL differs) or 'local-env-type' (WP_ENVIRONMENT_TYPE is local).
+	 *                          URL differs), 'local-env-type', 'development-env-type' or
+	 *                          'staging-env-type' (WP_ENVIRONMENT_TYPE is that value), or
+	 *                          'local-host' (siteurl and the lock are https://example.local).
 	 * @param bool   $confirmed Whether pcf_siteurl_confirmed is set.
 	 */
 	private function given_a_site( string $kind, bool $confirmed ): void {
@@ -374,9 +563,18 @@ final class ConfirmLiveTest extends TestCase {
 		if ( 'staging' === $kind ) {
 			$this->siteurl = 'https://staging.example.com';
 		}
-		if ( 'local-env-type' === $kind ) {
-			Functions\when( 'wp_get_environment_type' )->justReturn( 'local' );
-			putenv( 'WP_ENVIRONMENT_TYPE=local' );
+		if ( 'local-host' === $kind ) {
+			$this->siteurl = 'https://example.local';
+			$this->lock    = 'https://e' . self::MARKER . 'xample.local';
+		}
+		$env_types = array(
+			'local-env-type'       => 'local',
+			'development-env-type' => 'development',
+			'staging-env-type'     => 'staging',
+		);
+		if ( isset( $env_types[ $kind ] ) ) {
+			Functions\when( 'wp_get_environment_type' )->justReturn( $env_types[ $kind ] );
+			putenv( 'WP_ENVIRONMENT_TYPE=' . $env_types[ $kind ] );
 		}
 	}
 

@@ -37,7 +37,8 @@ classes: everything is a namespaced function. Paths are relative to `plugins/pie
 | `filter_resolved_environment( array $resolved ): array` | The resolved array with the environment filtered; `reason` and `detail` `''` when the filter changed it, so no "because" phrase is shown. Used by `get_environment_reason()` and `get_environment_once_live()` |
 | `get_explicit_environment_type(): ?string` | `WP_ENVIRONMENT_TYPE` when set as a constant or environment variable, else `null`. The environment variable counts only when `getenv()` exists, as in core |
 | `can_confirm_live(): bool` | `is_pie_admin()` and `manage_options`: who may confirm the live site (S102) |
-| `has_live_site_to_confirm(): bool` | The site isn't production, or its lock is unconfirmed: when the confirmation screen and handler accept a confirmation |
+| `has_live_site_to_confirm(): bool` | The site isn't production, or its lock is unconfirmed: when the confirmation screen and handler accept a confirmation. Not for the Tools menu decision |
+| `should_list_confirm_live_page(): bool` | `can_confirm_live()`, the site is production (`! is_non_production()`) and its lock is unconfirmed: when the confirmation screen is listed under Tools as "Confirm live site" |
 | `get_environment_reason_text( array $reason ): string` | The "Detected because …" phrase, plain text |
 
 ## Hiding plugins (`Pie\Utilities`, `pie/utilities.php`)
