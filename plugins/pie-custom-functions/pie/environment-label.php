@@ -41,7 +41,6 @@ add_action( 'admin_bar_menu', __NAMESPACE__ . '\\add_environment_node', 31 );
 add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\\enqueue_environment_styles' );
 add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\\enqueue_environment_styles' );
 add_action( 'admin_menu', __NAMESPACE__ . '\\register_confirm_live_page' );
-add_action( 'load-admin_page_pie-environment-confirm-live', __NAMESPACE__ . '\\check_confirm_live_page' );
 add_action( 'admin_post_pie_environment_confirm_live', __NAMESPACE__ . '\\handle_confirm_live' );
 add_action( 'admin_notices', __NAMESPACE__ . '\\render_confirmed_notice' );
 add_filter( 'removable_query_args', __NAMESPACE__ . '\\add_confirmed_query_arg' );
@@ -245,11 +244,26 @@ function enqueue_environment_styles(): void {
 }
 
 /**
- * Register the confirmation screen, with no menu entry, for PIE admins only.
+ * Whether the confirmation screen is listed under Tools: for a user who can confirm, on a
+ * production site whose live URL is unconfirmed.
  *
- * Anyone else gets core's "Sorry, you are not allowed to access this page." The parent
- * options.php keeps it out of the menu and gives the screen its title; its hook suffix is
- * admin_page_pie-environment-confirm-live.
+ * Not has_live_site_to_confirm(): that is also true on every non-production site, where the
+ * admin-bar label's link reaches the screen.
+ *
+ * @return bool
+ */
+function should_list_confirm_live_page(): bool {
+	return can_confirm_live() && ! is_non_production() && ! is_live_url_confirmed();
+}
+
+/**
+ * Register the confirmation screen for PIE admins only, and hook its guard on the screen's load.
+ *
+ * Under Tools when should_list_confirm_live_page(); otherwise under options.php, which keeps it
+ * out of the menu and gives the screen its title. Anyone else gets core's "Sorry, you are not
+ * allowed to access this page." WordPress builds the load hook from the parent
+ * (load-tools_page_… or load-admin_page_…), so the guard is hooked on the suffix
+ * add_submenu_page() returns.
  *
  * @return void
  */
@@ -258,14 +272,21 @@ function register_confirm_live_page(): void {
 		return;
 	}
 
-	add_submenu_page(
-		'options.php',
+	$hook_suffix = add_submenu_page(
+		should_list_confirm_live_page() ? 'tools.php' : 'options.php',
 		__( 'Treat this site as the live site?', 'pie-custom-functions' ),
-		__( 'Treat this site as the live site?', 'pie-custom-functions' ),
+		__( 'Confirm live site', 'pie-custom-functions' ),
 		'manage_options',
 		CONFIRM_LIVE_PAGE_SLUG,
 		__NAMESPACE__ . '\\render_confirm_live_page'
 	);
+
+	// False when the user lacks manage_options: core then refuses the screen itself.
+	if ( false === $hook_suffix ) {
+		return;
+	}
+
+	add_action( 'load-' . $hook_suffix, __NAMESPACE__ . '\\check_confirm_live_page' );
 }
 
 /**
