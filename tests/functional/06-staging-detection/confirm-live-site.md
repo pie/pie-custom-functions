@@ -3,13 +3,16 @@
 - Area: 06 Staging detection
 - Asana: https://app.asana.com/1/100438094841948/project/1210681019800745/task/1221015296311666
 - Automate as: none
-- Last run: 2026-12-11, A to G passed on the earlier copy; the "still non-production" copy in B, D and D2 changed after that run and has not been re-run (see the PR)
+- Last run: 2026-12-22, H (1 to 15) and the A, E, G regression passed on the local site (see the PR)
 
 A PIE admin confirms a wrongly detected site is live, which re-baselines `pcf_siteurl` and marks
 it confirmed (`pcf_siteurl_confirmed`); nobody else can. A live site whose lock was saved by an
-older version (no `pcf_siteurl_confirmed`) can be confirmed too, by the screen's URL (G). The plain administrator's refusals are also covered by
-`tests/presstest/environment_label_test.js`; this script adds what PressTest can't: a PIE admin
-and an override user, the nonce, `pcf_siteurl`, and production.
+older version (no `pcf_siteurl_confirmed`) can be confirmed too, by the screen's URL (G), and
+from Tools → "Confirm live site", which is listed only there: for a PIE admin, on a production
+site whose live URL is unconfirmed (H). The plain administrator's refusals, and the absence of the
+Tools item for them, are also covered by `tests/presstest/environment_label_test.js`; this script
+adds what PressTest can't: a PIE admin and an override user, the nonce, `pcf_siteurl`, and
+production.
 
 ## Precondition
 
@@ -149,6 +152,48 @@ and shows no label, but a PIE admin can still confirm it by the screen's URL. Th
      `wp eval 'echo \Pie\CustomFunctionsMUPlugin\get_duplicate_site_lock_key();'`.
 25g. As the PIE user, open CONFIRM_URL again (now a confirmed production site).
 
+### H. The Tools menu item (Asana task 1221747979280256, step 1)
+
+"Confirm live site" under Tools, for a PIE admin on a production site whose live URL is
+unconfirmed, and for nobody else and no other site. On every other site the screen is still
+reached by the admin-bar label's link or its address. As in G, the harness's `production` mode
+stands in for a live site on a normal host.
+
+H1. `wp option update pie_test_environment_harness production`,
+    `wp option update pcf_siteurl 'https://exam_[pcf_site_url]_ple.com'`, then
+    `wp option delete pcf_siteurl_confirmed` (production, lock saved by an older version).
+H2. As the PIE user, open the dashboard. Hover over Tools in the left admin menu and read its
+    submenu. Then hover over Settings and read its submenu.
+H3. Click "Confirm live site" under Tools. Note the address bar, the page heading, and which
+    left-menu item is highlighted.
+H4. Open `/wp-admin/admin.php?page=pie-environment-confirm-live` (the typed address).
+H5. Switch To the override user (OVERRIDE_ID). Open the dashboard and hover over Tools. Switch
+    back.
+H6. Switch To the plain administrator (PLAIN_ID). Open the dashboard and hover over Tools. Open
+    `/wp-admin/tools.php` and read the Tools submenu in the left menu. Open DevTools → Network,
+    then open `/wp-admin/admin.php?page=pie-environment-confirm-live`, then
+    `/wp-admin/tools.php?page=pie-environment-confirm-live`, and note each page's status (the
+    first, document, row). Switch back.
+H7. `wp option get pcf_siteurl` and `wp option get pcf_siteurl_confirmed`.
+H8. As the PIE user, open the dashboard, then Tools → "Confirm live site", then click "Yes, this
+    is the live site".
+H9. On the dashboard it lands on, read the notice, then hover over Tools.
+H10. `wp option get pcf_siteurl`, `wp option get pcf_siteurl_confirmed`, and
+     `wp eval 'echo \Pie\CustomFunctionsMUPlugin\get_duplicate_site_lock_key();'`.
+H11. With DevTools → Network open, open `/wp-admin/admin.php?page=pie-environment-confirm-live`
+     and note the page's status.
+H12. Sequence, the lock unconfirmed again: `wp option delete pcf_siteurl_confirmed`, reload the
+     dashboard and hover over Tools. Then `wp option update pcf_siteurl_confirmed 1`, reload the
+     dashboard and hover over Tools.
+H13. Staging: `wp option update pie_test_environment_harness staging` and
+     `wp option delete pcf_siteurl_confirmed`. As the PIE user, open the dashboard and hover over
+     Tools. Hover over the STAGING label, click "This is the live site…", and note the address
+     bar and the page heading. Hover over Tools again. Click Cancel.
+H14. Development: `wp option update pie_test_environment_harness development`, then H13's
+     browser steps (the label reads DEVELOPMENT).
+H15. Local: `wp option delete pie_test_environment_harness` (LOCAL, by ENV_TYPE `local` or the
+     `.local` host), then H13's browser steps (the label reads LOCAL).
+
 ### Clean up
 
 26. `rm wp-content/mu-plugins/zz-pie-test-environment-harness.php`
@@ -268,6 +313,36 @@ From BRIEF.md (Decisions: "Re-baseline", "Confirmation screen"; Definition of do
 - **G (25g).** Refused: no form and nothing to confirm, as E (20). A confirmed production site is
   refused; an unconfirmed one is not.
 
+- **H (2).** Under Tools, an item reading exactly `Confirm live site` (BRIEF.md, step 1,
+  Decisions: label and parent `tools.php`). No such item under Settings, or anywhere else in the
+  menu.
+- **H (3).** The address is `/wp-admin/tools.php?page=pie-environment-confirm-live` (WordPress's
+  address for a Tools sub-page). The `h1` is `Treat this site as the live site?` and the screen is
+  the one in G (25d): the older-version line and a "Yes, this is the live site" button. Tools is
+  the open, highlighted menu, with "Confirm live site" as the current item.
+- **H (4).** The same screen as H (3), not refused (BRIEF.md, Decisions: core resolves
+  `admin.php?page=pie-environment-confirm-live` in both placements).
+- **H (5).** The override user sees `Confirm live site` under Tools too: an override user is a PIE
+  admin (S102; API.md, `can_confirm_live`).
+- **H (6).** No `Confirm live site` under Tools, on the dashboard or on `tools.php`. Both
+  addresses: `Sorry, you are not allowed to access this page.`, no form, and status `403`.
+- **H (7).** `https://exam_[pcf_site_url]_ple.com`, unchanged, and `pcf_siteurl_confirmed` doesn't
+  exist.
+- **H (9).** The dashboard, with the green success notice as in G (25e): `This site is confirmed as
+  the live site. <SITE_URL> is saved as the live URL.` Tools has no `Confirm live site` on this
+  page already (BRIEF.md, Decisions: the menu is built after the save).
+- **H (10).** As G (25f): `pcf_siteurl` and the key identical (SITE_URL with the marker
+  inserted), `pcf_siteurl_confirmed` `1`.
+- **H (11).** Refused: nothing to confirm, no form, status `409` (a confirmed production site;
+  BRIEF.md, Decisions).
+- **H (12).** With `pcf_siteurl_confirmed` deleted, `Confirm live site` is back under Tools; with
+  it set to `1`, it is gone again.
+- **H (13), (14), (15).** On each of staging, development and local: no `Confirm live site` under
+  Tools, before or after opening the screen, though the lock is unconfirmed (BRIEF.md, Decisions:
+  not `has_live_site_to_confirm()`). The label's "This is the live site…" link opens
+  `/wp-admin/admin.php?page=pie-environment-confirm-live`, with the `h1` `Treat this site as the
+  live site?` and a "Yes, this is the live site" button. Cancel returns to the dashboard.
+
 - **F (24).** Exactly these five lines (`_[pcf_site_url]_` is the marker, in the middle of the URL):
   1. `1 before, staging: true`
   2. `2 key from the request: https://ex_[pcf_site_url]_ample.test` (the request's scheme: the trap
@@ -279,8 +354,8 @@ From BRIEF.md (Decisions: "Re-baseline", "Confirmation screen"; Definition of do
 
 ## Observe at
 
-The page; the DevTools console and Elements panel; `wp option get pcf_siteurl`; the output of
-`wp eval-file` (F).
+The page; the left admin menu (H); the DevTools console, Elements and Network panels (the
+document's status in H); `wp option get pcf_siteurl`; the output of `wp eval-file` (F).
 
 ## Regression
 

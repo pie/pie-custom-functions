@@ -15,6 +15,12 @@
  *
  * Expected values from .claude/handoff/BRIEF.md (Definition of done) and the step's DESIGN.md
  * (Copy, States, Layout per breakpoint), never from running the code.
+ *
+ * The Tools menu link (Asana task 1221747979280256, step 1): "Confirm live site" under Tools is
+ * listed only for a PIE admin on an unconfirmed production site. PressTest can make neither, so
+ * here a plain administrator is checked to have no item and to be refused at both of the screen's
+ * addresses with a 403 (that BRIEF.md's Definition of done, the client-admin item). The PIE-admin
+ * flows are in tests/functional/06-staging-detection/confirm-live-site.md, H.
  */
 const { test, expect } = require( 'presstest' );
 
@@ -23,6 +29,9 @@ const { test, expect } = require( 'presstest' );
 const CONFIRM_SCREEN = '/wp-admin/admin.php?page=pie-environment-confirm-live';
 const CONFIRM_ACTION = 'pie_environment_confirm_live';
 const NOT_ALLOWED = 'Sorry, you are not allowed';
+// Step 1: the Tools item's label, and the address WordPress gives a Tools sub-page.
+const CONFIRM_MENU_ITEM = 'Confirm live site';
+const CONFIRM_SCREEN_UNDER_TOOLS = '/wp-admin/tools.php?page=pie-environment-confirm-live';
 
 // The design's "Detected because" lines (States). Which one the local site shows depends on its
 // pcf_siteurl and WP_ENVIRONMENT_TYPE; tests/functional/06-staging-detection/environment-label.md
@@ -133,6 +142,26 @@ test.describe( 'Confirming the live site', () => {
 		await page.goto( '/wp-admin/' );
 		await expect( page.getByText( 'This site is now treated as live.' ) ).toHaveCount( 0 );
 		await expect( pillIn( environmentNode( page ) ) ).toBeVisible();
+	} );
+
+	test( 'a plain administrator has no "Confirm live site" item in the admin menu, and both of the screen\'s addresses get a 403', async ( { page, presstest } ) => {
+		const admin = await presstest.createUser( { role: 'administrator' } );
+		await presstest.loginAs( page, admin );
+
+		await page.goto( '/wp-admin/tools.php' );
+
+		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
+		// Core's Tools submenu is open on tools.php. (Not the top "Tools" link: other plugins on a site
+		// add their own links named "Tools".)
+		await expect( menu.getByRole( 'link', { name: 'Available Tools', exact: true } ) ).toBeVisible();
+		await expect( page.getByRole( 'link', { name: CONFIRM_MENU_ITEM } ) ).toHaveCount( 0 );
+
+		for ( const address of [ CONFIRM_SCREEN, CONFIRM_SCREEN_UNDER_TOOLS ] ) {
+			const response = await page.goto( address );
+			expect( response.status(), address ).toBe( 403 );
+			await expect( page.locator( 'body' ) ).toContainText( NOT_ALLOWED );
+			await expect( page.getByRole( 'button', { name: 'Yes, this is the live site' } ) ).toHaveCount( 0 );
+		}
 	} );
 
 	test( 'a subscriber posting the confirmation is refused', async ( { page, presstest } ) => {
